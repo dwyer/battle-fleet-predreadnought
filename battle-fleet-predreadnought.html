@@ -4729,7 +4729,7 @@ function shoreMakeBoard(){
   });
   town.targets.forEach((t,i)=>{
     const p = at(t.at[0], t.at[1]), big = t.pts>=3;
-    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', p, 30, big?30:20, big?23:19, t.pts, t.art));
+    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', p, 30, big?30:20, big?46:38, t.pts, t.art));
   });
   return { shore:true, playerRole:'attacker', townIdx, harbor, sites, ready:false,
     atkRect:{x:0, y:BOARD_H-SHORE_ATK_DEPTH, w:BOARD_W, h:SHORE_ATK_DEPTH},
