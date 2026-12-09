@@ -1074,7 +1074,7 @@ document.getElementById('modeQuickBtn').onclick = ()=>{
 };
 document.getElementById('modeShoreBtn').onclick = ()=>{
   state.skirmishType = 'shore';
-  setBoardSize(800,800);
+  setBoardSize(SHORE_BOARD_W, SHORE_BOARD_H);
   document.getElementById('skirmishTypeScreen').style.display='none';
   btSyncSetupBox();
   quickSyncFleetPicker();
@@ -2992,14 +2992,7 @@ function btLaneClear(islands, axis){
 }
 function btGenerateIslands(){
   const bt = state.bt;
-  if(bt.shore){   // random islands kept clear of both zones and the town, then the town itself as solid land
-    const r = bt.harbor.rect, rects = [bt.atkRect, bt.defRect, {x:r.x, y:r.y, w:r.w, h:r.h+30}];
-    for(let tries=0; tries<40; tries++){
-      const isl = generateIslands({ ignoreShips:true, avoidRects:rects });
-      if(btLaneClear(isl, 'x')) return isl.concat([bt.harbor]);
-    }
-    return [bt.harbor];
-  }
+  if(bt.shore) return [bt.harbor];   // no other islands: the town itself is the only land
   const rects = bt.koth ? [bt.pRect, bt.aRect, ...bt.zones.map(kothZoneBox)] : [bt.atkRect, bt.defRect, bt.exitRect];
   for(let tries=0; tries<40; tries++){
     const isl = generateIslands({ ignoreShips:true, avoidRects:rects });
@@ -3941,15 +3934,16 @@ window.addEventListener('mouseup', (e)=>{
 });
 
 /* ============================== SHORE BOMBARDMENT ============================== */
-// The attacker (always the player, for now) sails in from the south edge of an 800" x 800" sea to shell a harbor town on
-// the north edge. The defender has ships plus four fixed coastal batteries; five buildings in the town are the targets.
+// The attacker (always the player, for now) sails in from the south edge of a 1,400" x 1,200" sea to shell a harbor town on
+// the north edge (no other islands). The defender has ships plus four fixed coastal batteries; five buildings in the town are the targets.
 // Destroying targets worth more than half the town's points within 15 rounds wins; otherwise the defender wins, and
 // losing the whole attacking fleet loses at once. Batteries and buildings are "sites", not ships: they never move, are
 // never hit by torpedoes, mines or rams, roll no critical damage, and shots at or from them ignore line of sight.
 const SHORE_ROUND_LIMIT = 15;
-const SHORE_TOWN_W = 600;   // the town picture's width on the board, in inches
+const SHORE_BOARD_W = 1400, SHORE_BOARD_H = 1200;
+const SHORE_TOWN_W = 1200;  // the town picture's width on the board, in inches
 const SHORE_ATK_DEPTH = 150;
-const SHORE_BATTERY = { range:250, damage:12, gunnery:11, shots:1, traverse:30, arcHalf:60, armor:40, structure:25, size:28 };
+const SHORE_BATTERY = { range:250, damage:12, gunnery:11, shots:1, traverse:30, arcHalf:60, armor:40, structure:25, size:14 };
 const SHORE_BUILDING_TO_HIT = 3;   // buildings don't move: +3 on the roll to hit them
 const SHORE_TOWNS = [
   { img:"assets/harbor-town-01.png", w:1527, h:759,
@@ -4014,11 +4008,11 @@ function shoreMakeBoard(){
   });
   town.targets.forEach((t,i)=>{
     const p = at(t.at[0], t.at[1]), big = t.pts>=3;
-    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', p, 30, big?30:20, big?46:38, t.pts, t.art));
+    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', p, 30, big?30:20, big?23:19, t.pts, t.art));
   });
   return { shore:true, playerRole:'attacker', townIdx, harbor, sites, ready:false,
     atkRect:{x:0, y:BOARD_H-SHORE_ATK_DEPTH, w:BOARD_W, h:SHORE_ATK_DEPTH},
-    defRect:{x:280, y:th*0.45, w:240, h:th*0.55+70},
+    defRect:{x:tx+tw*0.3, y:th*0.45, w:tw*0.4, h:th*0.55+70},
     atkHeading:0, defHeading:180, atkEdge:'south' };
 }
 function shoreMakeSite(kind, id, name, type, p, armor, structure, size, pts, art){
