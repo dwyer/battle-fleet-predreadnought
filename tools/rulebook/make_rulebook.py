@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
-BUILD = 'v1.16.1'
+BUILD = 'v1.16.2'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIG = os.path.join(HERE, 'figures') + '/'

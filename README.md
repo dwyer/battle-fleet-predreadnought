@@ -1,4 +1,4 @@
-# Cold Steel Squadron  (build v1.16.1)
+# Cold Steel Squadron  (build v1.16.2)
 
 (Formerly "Battle Fleet: Pre-Dreadnought"; the repository keeps its old name.)
 
@@ -55,7 +55,7 @@ map and the wheel zooms. The game saves nothing between sessions.
 - `style.css` - all styling.
 - `game.js` - all game logic.
 - `assets/` - images and music, referenced from the code as `assets/<name>`.
-- `docs/Cold_Steel_Squadron_Rulebook_v1.16.1.pdf` - the Captain's Rulebook, up to date with build v1.16.1.
+- `docs/Cold_Steel_Squadron_Rulebook_v1.16.2.pdf` - the Captain's Rulebook, up to date with build v1.16.2.
   Its source (text and figures) is `tools/rulebook/`; rebuild it with `python3 tools/rulebook/make_rulebook.py`.
 - `server/` - the multiplayer relay server, with a Docker Compose setup for running it at home (see `server/README.md`).
 - `tools/build_single_file.py` - bundles everything above into one self-contained HTML file
