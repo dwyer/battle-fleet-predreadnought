@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
-BUILD = 'v1.15.1'
+BUILD = 'v1.16.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIG = os.path.join(HERE, 'figures') + '/'
@@ -177,7 +177,7 @@ story.append(note('How to use this book', [
     "Distances are in inches (\"): the Annihilation board is 1,200\" by 800\"; Breakthrough and King of the Hill are fought on a smaller "
     "800\" by 800\" board. Angles are in degrees. A ship's heading is a compass bearing, with 0° straight up the screen (north) and "
     "90° to the right (east).",
-    "<b>New since the last edition (build v1.3.0):</b> the Quick Battle mode; the game's new name and title screen; automatic ship names; capture zones in "
+    "<b>New since the last edition (build v1.3.0):</b> the Quick Battle and Shore Bombardment modes; the game's new name and title screen; automatic ship names; capture zones in "
     "King of the Hill; online Multiplayer for every battle type, with a phase clock and Orders Completed; the Focus Target special "
     "order; ships blocking line of sight; and the animated phase, Battle Commence, Victory and Defeat banners."]))
 story.append(PageBreak())
@@ -210,7 +210,7 @@ story.append(P("In a Skirmish the enemy admiral is controlled by the computer. I
     "the rest steer round them (it does not sail into its own fleet, even when turning about), and fires whenever it has a target. It "
     "uses All Ahead Full when your fleet is far away, now and then Focus Target when an enemy is just out of turret range, and, rarely, "
     "Full Reverse Stop. (It does not use Course Adjustment.)"))
-story.append(P("In <b>Multiplayer</b> the other fleet is commanded by another player over the internet; see Section 13."))
+story.append(P("In <b>Multiplayer</b> the other fleet is commanded by another player over the internet; see Section 14."))
 
 # ---------------- 2. Your Fleet ----------------
 story.append(PageBreak())
@@ -273,13 +273,13 @@ story.append(img_row([(FIG+'new-title.jpg', 'The title screen: press any key or 
 story.append(P("The game opens with the KawaiiKyuri developer logo, which fades in and out over two seconds, and then the "
     "<b>Cold Steel Squadron title screen</b>. Press any key, or click or tap anywhere, to go to the "
     "<b>Main Menu</b>, where you pick a game type. <b>Skirmish</b> is a battle against the computer and <b>Multiplayer</b> is a battle against "
-    "another player online (Section 13); <b>Campaign</b> and <b>Missions</b> are shown greyed out as \"coming soon\". Choosing Skirmish asks "
+    "another player online (Section 14); <b>Campaign</b> and <b>Missions</b> are shown greyed out as \"coming soon\". Choosing Skirmish asks "
     "which battle you want: <b>Annihilation</b> (a straight fight to the last ship, set up as described below), <b>Quick Battle</b> (a "
     "small, fast Annihilation; see the box below), <b>Breakthrough</b> (attackers "
-    "run VIP ships to an exit while defenders try to stop them; see Section 11) or <b>King of the Hill</b> (two fleets fight over a series of "
-    "capture zones; see Section 12). The Back to Menu button on the fleet builder returns you to the menu."))
+    "run VIP ships to an exit while defenders try to stop them; see Section 11), <b>King of the Hill</b> (two fleets fight over a series of "
+    "capture zones; see Section 12) or <b>Shore Bombardment</b> (shell an enemy harbor past its coastal batteries; see Section 13). The Back to Menu button on the fleet builder returns you to the menu."))
 story.append(P("An Annihilation battle is set up in four short screens before the first round begins. Each of the last three has a Back "
-    "button. (Breakthrough and King of the Hill have their own setups, in Sections 11 and 12.)"))
+    "button. (Breakthrough, King of the Hill and Shore Bombardment have their own setups, in Sections 11 to 13.)"))
 story += steps("<b>Build your fleet.</b> The six classes sit side by side in a row of cards, each with the ship's large picture and a – / + "
     "counter underneath. Choose how many of each you want (0–5 each; every class starts at 0 and you need at least one ship). The "
     "enemy fields the same number of each class.",
@@ -337,7 +337,7 @@ story.append(P("<b>Start of each of your Movement phases:</b> your ships' shield
     "the Movement phase, after everyone has finished moving."))
 story.append(note('Skipping steps', "You are never forced to fire. If you have nothing to shoot at, press <b>Skip Firing Phase</b> and the round "
     "moves straight on to Special Orders (the enemy still fires). In Special Orders, a ship you leave alone simply does nothing. (In Multiplayer "
-    "these buttons are replaced by Orders Completed; see Section 13.)"))
+    "these buttons are replaced by Orders Completed; see Section 14.)"))
 
 # ---------------- 5. Movement ----------------
 story.append(CondPageBreak(200)); story.append(H1('5. The Movement Phase'))
@@ -420,7 +420,7 @@ story += bullets("<b>Broadside guns</b> (Autoguns) fire into a 90° arc on their
     "<b>Turrets</b> (Cannons, Heavy Cannons) fire into a 25° cone around wherever the turret is currently pointing. That is why targeting matters.",
     "Open any of your ships to see its firing arcs painted red on the map. During Movement, a blue fan shows how far the ship can go.")
 story.append(CondPageBreak(150)); story.append(H2('Line of sight'))
-story.append(P("A gun can only fire at a target it can see. Two things block the line:"))
+story.append(P("A gun can only fire at a target it can see. Two things block the line (shots at or from Shore Bombardment batteries and buildings are the exception: nothing blocks them):"))
 story += bullets("<b>Islands.</b> A shot cannot reach a target with land directly in the way, even if the target is inside the arc and range. A "
     "selected ship's arcs are shaded dark where an island hides the view.",
     "<b>Other ships.</b> A shot cannot pass through another ship's hull. If any ship, <b>friend or foe</b>, sits on the straight line between the "
@@ -638,6 +638,7 @@ story.append(table([['You see','It means'],
     ['Red dashed outline, "ENEMY TORPEDO LANE"','An enemy lane in flight. Ships still inside it when the Movement phase ends may be hit.'],
     ['Dotted gold ring around a small marker','A mine and its 10" trigger distance.'],
     ['Gold dashed ring and a gold star around a ship','A VIP in a Breakthrough battle (both sides see it). Its row in the fleet list also carries a VIP tag.'],
+    ['Named batteries and buildings on the harbor','Shore Bombardment targets, each with a damage bar. Destroyed ones show as wrecks or rubble.'],
     ['Circles labelled ZONE A, ZONE B ...','King of the Hill capture zones, with the points each has left. Blue when you hold it, red when the enemy '
      'does, yellow when it is empty or tied.'],
     ['Green box and thick green edge line','The Exit Zone in Breakthrough, and the stretch of board edge that counts as the exit gate.'],
@@ -651,7 +652,7 @@ story.append(PageBreak())
 story.append(CondPageBreak(200)); story.append(H1('11. Breakthrough'))
 story.append(P("Breakthrough is the second Skirmish battle. One admiral is the <b>Attacker</b> and must get chosen ships, the <b>VIPs</b>, off the far "
     "side of the sea through an <b>Exit Zone</b>. The other is the <b>Defender</b> and must stop them. Both sides field the same fleet, and you choose "
-    "which role to play. The computer plays the other side, and can play either role. (Breakthrough can also be played online: see Section 13.)"))
+    "which role to play. The computer plays the other side, and can play either role. (Breakthrough can also be played online: see Section 14.)"))
 story.append(img(FIG+'old-bt-brief.jpg', 380))
 story.append(CondPageBreak(150)); story.append(H2('Setting up'))
 story += steps("<b>Build your fleet.</b> As in Annihilation, with a <b>Breakthrough Options</b> box underneath: pick <b>Attacker</b> or <b>Defender</b>, "
@@ -708,7 +709,7 @@ story.append(CondPageBreak(200)); story.append(H1('12. King of the Hill'))
 story.append(P("King of the Hill is the third Skirmish battle. Two equal fleets fight over a series of <b>capture zones</b>. Each zone holds a set "
     "number of points; the side that holds a zone at the end of a Firing phase takes points out of it, and when a zone runs dry it disappears and the "
     "next one appears somewhere else. The fight keeps moving instead of camping on one spot. Both sides want the same thing, so there are no roles. "
-    "The computer plays the other fleet (or another player online: see Section 13)."))
+    "The computer plays the other fleet (or another player online: see Section 14)."))
 story.append(img(FIG+'new-koth-brief.jpg', 330, 'The briefing, where you choose the number of zones and the points in each.'))
 story.append(CondPageBreak(150)); story.append(H2('Setting up'))
 story += steps("<b>Build your fleet</b> and <b>Fitment</b>. The same as Annihilation.",
@@ -751,10 +752,48 @@ story += bullets("It <b>splits its fleet across the live zones</b>: each ship he
 story.append(note('Reading the top bar', "During a King of the Hill battle the top bar shows both scores, each live zone with its points left and who holds "
     "it right now (yours, enemy, contested or empty), and how many zones are still to come."))
 
-# ---------------- 13. Multiplayer ----------------
+# ---------------- 13. Shore Bombardment ----------------
 story.append(PageBreak())
-story.append(CondPageBreak(200)); story.append(H1('13. Multiplayer'))
-story.append(P("Multiplayer is a battle against another player over the internet. <b>Every Skirmish battle can be played online</b>: Annihilation, "
+story.append(CondPageBreak(200)); story.append(H1('13. Shore Bombardment'))
+story.append(P("An enemy harbor town lies along the north edge of an <b>800\" by 800\"</b> sea. You are the <b>Attacker</b>: sail in from the south "
+    "and shell the town's buildings, while its <b>coastal batteries</b> and a defending squadron try to stop you. The computer plays the defender. "
+    "(Playing as the defender is shown on the briefing as \"coming soon\", and this battle cannot yet be played online.)"))
+story.append(img(FIG+'new-shore-harbor.jpg', W-2*M-60, 'In the harbor: a damaged Customs House, the rubble of the West Warehouses, Battery C firing and a smoking Battery D.'))
+story.append(H2('Setting up'))
+story += steps("<b>Build your fleet</b> and <b>Fitment</b>. The same as Annihilation. The defenders are worked out from your fleet: they get "
+    "<b>two ships fewer</b> (never fewer than 2), dropping your two smallest, and about <b>30% of them (rounded up), biggest first, are one class "
+    "smaller</b>. For example, 2 Destroyers and 2 Battleships face a Heavy Cruiser and a Battleship.",
+    "<b>Briefing.</b> It explains the mission, lists the defenders and shows your role (Attacker). One of the two harbor towns is chosen at random.",
+    "<b>Deployment.</b> You place every ship by hand in the orange band along the south edge, exactly as in Breakthrough (Section 11). The "
+    "defenders' ships start in and just outside the bay, hidden until you press Ready.")
+story.append(H2('The harbor'))
+story += bullets("The town is solid land: its coastline, cliffs and piers work like an island. Sail into them and you run aground (Section 8). Ships "
+    "may sail into the bay itself.",
+    "<b>Five buildings</b> along the waterfront are the targets: the West and East Warehouses and the Customs House are worth <b>3 points</b> each, "
+    "the Dockyard Hangar and the Fuel Depot <b>2</b>, for 13 in all. Each has 30 armor on every side and 30 Structure (20 for the 2-point ones). "
+    "It shows its damaged picture at half Structure and turns to rubble when destroyed.",
+    "<b>Four coastal batteries</b>, one on each headland at the harbor mouth and one on each side of the inner harbor. Each has a gun of "
+    "<b>250\" range</b> for <b>12 damage</b>, one shot a round, Gunnery 11. Its turret turns at most 30° a round and points no more than 60° "
+    "either side of due south; it fires at the nearest of your ships it can bring inside its 25° cone. A battery has 40 armor on every side, "
+    "no shields and 25 Structure, and can be knocked out.",
+    "Batteries and buildings are on land: <b>torpedoes and mines cannot hurt them</b>, they cannot be rammed, and they roll no critical damage.",
+    "<b>Line of sight does not apply</b> to shots at or from batteries and buildings: islands, the town and other ships never block them.",
+    "Buildings do not move, so guns get <b>+3 on the roll to hit them</b>.")
+story.append(P("To aim at a battery or a building, pick it in the Turret Target or Fire Control list, or click it on the map, just like an enemy ship. "
+    "A Battleship's Heavy Cannons (200\") can reach most buildings from the harbor mouth; Cannons (140\") have to come into the bay, under the "
+    "batteries' guns."))
+story.append(H2('Winning and losing'))
+story += bullets("Wrecked batteries and buildings are destroyed at the <b>end of each Firing phase</b>, with an explosion.",
+    "You <b>win</b> as soon as the buildings you have destroyed are worth <b>more than half the town's points</b> (7 of 13).",
+    "You <b>lose</b> if the <b>15-round limit</b> runs out first, or if your whole fleet is sunk.",
+    "Sinking every defending ship does not end the battle: the batteries fight on.")
+story.append(note('Reading the top bar', "During a Shore Bombardment the top bar shows the points destroyed against the points needed, how many batteries "
+    "are still firing, and the round number out of 15. Each battery and building carries its name and a damage bar on the map."))
+
+# ---------------- 14. Multiplayer ----------------
+story.append(PageBreak())
+story.append(CondPageBreak(200)); story.append(H1('14. Multiplayer'))
+story.append(P("Multiplayer is a battle against another player over the internet. <b>Every Skirmish battle except Shore Bombardment can be played online</b>: Annihilation, "
     "Quick Battle, Breakthrough and King of the Hill. Each player sees their own fleet as \"yours\" and the other as the enemy. Both players give their orders at the "
     "same time without seeing each other's, and when both are done the orders are carried out together, with <b>the same dice results on both screens</b>. "
     "Single-player games need no internet connection; Multiplayer does."))
@@ -794,7 +833,7 @@ story += bullets("If a player surrenders or leaves, the other wins (with the Vic
 
 # ---------------- 14. Quick reference ----------------
 story.append(PageBreak())
-story.append(CondPageBreak(200)); story.append(H1('14. Quick Reference'))
+story.append(CondPageBreak(200)); story.append(H1('15. Quick Reference'))
 story.append(CondPageBreak(150)); story.append(H2('A round, step by step'))
 story.append(table([['Phase','You do','Then'],
     ['1. Movement','For each ship: pick a Turret Target and Confirm Target; drag a course; Confirm Movement. Press End Movement Phase.',
@@ -803,7 +842,7 @@ story.append(table([['Phase','You do','Then'],
      'Both sides fire at once. Press End Firing Phase: All Ahead Full moves are made, then sinkings and critical hits; King of the Hill zones are scored.'],
     ['3. Special Orders','For each ship: ONE order (Torpedo / Mine / Course / All Ahead Full / Full Reverse Stop / Focus Target), then confirm. Press End Special Orders Phase.',
      'Torpedoes launch, mines drop. Next round: shields +5 per facing, guns refill, repairs rolled.']], [0.17,0.43,0.40]))
-story.append(P("Online, each of those end-of-phase buttons is Orders Completed, and the phase clock is running (Section 13).", small))
+story.append(P("Online, each of those end-of-phase buttons is Orders Completed, and the phase clock is running (Section 14).", small))
 story.append(CondPageBreak(150)); story.append(H2('Key numbers'))
 story.append(table([['Item','Value'],
     ['Board','Annihilation 1,200" x 800"; Breakthrough and King of the Hill 800" x 800"; 1 to 5 islands (at most 5% of the area)'],
@@ -813,7 +852,7 @@ story.append(table([['Item','Value'],
     ['Broadside arc / turret cone','90° each side / 25° wide, traversing 90° (Frigate) or 60° (others) per turn'],
     ['Turret fire fore or aft','Costs 2 shots per mount per volley (half rate)'],
     ['Gunnery','Battleship 10; cruisers 12; Destroyer and Frigate 13. Roll d20 + modifiers; must beat Gunnery'],
-    ['Line of sight','Islands and other ships (friend or foe) block gunfire; a blocked gun keeps its shots'],
+    ['Line of sight','Islands and other ships (friend or foe) block gunfire; a blocked gun keeps its shots. Not used for shots at or from shore batteries and buildings'],
     ['Torpedo lane','7° cone to 15" wide (about 123" out), then a 15"-wide strip to 600"'],
     ['Torpedo hit chance','95% point-blank, 10% at 600"; hits the nearest ship in the lane, friend or foe; 15 damage'],
     ['Torpedo reload','Each fired shot spends one round reloading; unfired shots stay ready'],
@@ -825,6 +864,8 @@ story.append(table([['Item','Value'],
     ['Breakthrough zones','Attacker band 200" deep on the west or east edge; Exit Zone 200" x 100" on the opposite edge; Defender square 200" x 200" halfway between'],
     ['Breakthrough win','Attacker: more than 50% of VIPs extracted. Defender: otherwise (round limit 20), or if every defender is sunk the defender loses'],
     ['King of the Hill zones','1 to 5 zones of 5 to 30 points; circles 100" across; up to two at once; first ones within 175" of the centre; bands 150" deep on two opposite edges'],
+    ['Shore Bombardment','800" x 800"; harbor on the north edge; defenders = your fleet minus 2 (min 2), 30% one class smaller; 4 batteries (250", 12 dmg, 1 shot, '
+     '120\u00b0 arc); 5 buildings worth 3/3/3/2/2; win with more than half the points within 15 rounds'],
     ['King of the Hill scoring','End of each Firing phase, per zone: the side with more presence weight takes its winning margin (Frigate 1, Destroyer 1, Light 2, '
      'Medium 2, Heavy 3, Battleship 3; dead in the water half, rounded down). Ends when every zone is empty'],
     ['Extraction','Ending the Firing phase fully inside the Exit Zone, or sailing off through its edge; any attacker may, only VIPs count'],
@@ -841,6 +882,8 @@ story.append(table([['Term','Meaning'],
     ['Attacker / Defender','The two roles in Breakthrough: the side that must get its VIPs out, and the side that must stop them.'],
     ['Aground / grounded','Stuck on an island after running into it.'],
     ['Broadside','Guns fixed to the port or starboard side of the hull, firing into a 90° arc.'],
+    ['Coastal battery','A fixed gun emplacement guarding the harbor in Shore Bombardment: 250" range, can be knocked out.'],
+    ['Harbor target','A building worth points in Shore Bombardment; destroy more than half the points to win.'],
     ['Capture zone','A circle 100" across in King of the Hill, holding a set number of points. Holding it at the end of a Firing phase takes points out of it.'],
     ['Critical Damage','A crippling result rolled when a hit reaches Structure: explosion, dead in the water or steering jammed.'],
     ['Dead in the water','A crippled ship with no power: no movement orders, no turret, no Special Orders; coasts straight at 50% of its last move. Broadsides still fire.'],

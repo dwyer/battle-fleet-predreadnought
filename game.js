@@ -402,7 +402,7 @@ let state = {
   mines: [], // {x,y,side}
   torpedoes: [], // in flight: launched as a Special Attack order, resolved at the end of the next Movement phase
   gameOver:false,
-  skirmishType:'annihilation', // 'annihilation' | 'quick' | 'breakthrough' | 'koth'
+  skirmishType:'annihilation', // 'annihilation' | 'quick' | 'breakthrough' | 'koth' | 'shore'
   bt:null,        // Breakthrough zones / roles (see BREAKTHROUGH MODE)
   btEndNote:null,
   // transient UI state for movement planning
@@ -507,6 +507,7 @@ document.getElementById('toFitmentBtn').onclick = ()=>{
   const total = SHIP_ORDER.reduce((n,t)=>n+fleetChoice.player[t],0);
   if(total<1){ alert('Pick at least one ship.'); return; }
   SHIP_ORDER.forEach(t=>{ fleetChoice.ai[t] = fleetChoice.player[t]; });
+  if(state.skirmishType==='shore') fleetChoice.ai = shoreDefenderFleet(fleetChoice.player);   // the defender: 2 fewer, some a class smaller
   // Coming back from Fitment with the same fleet keeps the ships (and their loadouts and names) as they were.
   const sameFleet = state.fleets.player.length>0 && SHIP_ORDER.every(t=> state.fleets.player.filter(sh=>sh.type===t).length === fleetChoice.player[t]);
   if(!sameFleet){
@@ -547,7 +548,7 @@ function proceedToFormation(){
     mpSubmitFleet();
     return;
   }
-  if(state.skirmishType==='breakthrough' || state.skirmishType==='koth'){ proceedToBtBriefing(); return; }
+  if(state.skirmishType==='breakthrough' || state.skirmishType==='koth' || state.skirmishType==='shore'){ proceedToBtBriefing(); return; }
   document.getElementById('fitmentScreen').style.display='none';
   document.getElementById('formationScreen').style.display='flex';
   initFormationScreen();
@@ -1071,6 +1072,14 @@ document.getElementById('modeQuickBtn').onclick = ()=>{
   quickSyncFleetPicker();
   startMode('skirmish');
 };
+document.getElementById('modeShoreBtn').onclick = ()=>{
+  state.skirmishType = 'shore';
+  setBoardSize(800,800);
+  document.getElementById('skirmishTypeScreen').style.display='none';
+  btSyncSetupBox();
+  quickSyncFleetPicker();
+  startMode('skirmish');
+};
 document.getElementById('modeKothBtn').onclick = ()=>{
   state.skirmishType = 'koth';
   setBoardSize(800,800);
@@ -1418,7 +1427,7 @@ function clampViewCenter(){
 // ship (collisions, mines, torpedoes) comes out the same on both screens.
 function canonSides(){ return mpActive() && mp.role==='guest' ? ['ai','player'] : ['player','ai']; }
 function allShips(){ return canonSides().flatMap(k=>state.fleets[k]).filter(s=>!s.destroyed); }
-function shipById(id){ return allShips().find(s=>s.id===id) || [...state.fleets.player,...state.fleets.ai].find(s=>s.id===id); }
+function shipById(id){ return allShips().find(s=>s.id===id) || [...state.fleets.player,...state.fleets.ai].find(s=>s.id===id) || shoreSites().find(s=>s.id===id); }
 
 function render(){
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -1460,6 +1469,7 @@ function render(){
   // islands
   drawIslands();
   btDrawZones(scale);
+  shoreDrawSites(scale);
   // mines
   state.mines.forEach(m=>{
     const p = worldToScreen(m.x,m.y);
@@ -2054,6 +2064,7 @@ function drawTorpedoLanes(scale){
 }
 function drawIslands(){
   state.islands.forEach(isl=>{
+    if(isl.harbor){ shoreDrawHarbor(isl); return; }
     const sprite = ISLAND_SPRITES[isl.spriteIdx];
     if(sprite && sprite.img.complete){
       // Stretch the sprite over the polygon's own bounding box — since each island's collision
@@ -2635,6 +2646,7 @@ function defaultMoveDraft(s){
 // Records one weapon hit that got through to Structure; its D20 is rolled with all the others at the
 // end of the Firing phase (resolveCriticalDamage). Armor % is taken as it stands right after the hit.
 function recordStructureHit(target, weaponKey){
+  if(target.site) return;   // batteries and buildings roll no critical damage
   pendingCrits.push({shipId: target.id, pct: shipArmorPct(target), weaponKey});
 }
 // A ship already crippled that is crippled again keeps the worse of the two conditions, and its clock restarts.
@@ -2812,6 +2824,10 @@ function drawMoveDraftGhost(){
 /* ============================== CANVAS SELECTION: click, shift-click, box-drag select ============================== */
 function shipAtScreenPoint(mx, my){
   let best=null, bestD=1e9;
+  shoreLiveSites().forEach(s=>{
+    const p = worldToScreen(s.x, s.y), d = Math.hypot(p.x-mx, p.y-my);
+    if(d<22 && d<bestD){ best=s; bestD=d; }
+  });
   allShips().forEach(s=>{
     const dp = getDrawPos(s);
     const p = worldToScreen(dp.x,dp.y);
@@ -2857,7 +2873,7 @@ function btActive(){ return state.skirmishType==='breakthrough' && !!state.bt; }
 function kothActive(){ return state.skirmishType==='koth' && !!state.bt && !!state.bt.koth; }
 function btAttackerSide(){ return state.bt.playerRole==='attacker' ? 'player' : 'ai'; }
 function btDefenderSide(){ return btAttackerSide()==='player' ? 'ai' : 'player'; }
-function btRoleOf(s){ if(kothActive()) return 'defender'; return s.side===btAttackerSide() ? 'attacker' : 'defender'; }
+function btRoleOf(s){ if(kothActive()) return 'defender'; if(shoreActive()) return s.side==='player' ? 'attacker' : 'defender'; return s.side===btAttackerSide() ? 'attacker' : 'defender'; }
 function btInRect(r,x,y,eps){ eps = eps==null ? 0.01 : eps; return x>=r.x-eps && x<=r.x+r.w+eps && y>=r.y-eps && y<=r.y+r.h+eps; }
 function btHullInRect(r,x,y,heading,len,wid){ return hullCorners(x,y,heading,len,wid).every(p=>btInRect(r,p.x,p.y)); }
 function btRank(s){ return SHIP_ORDER.indexOf(s.type); }
@@ -2895,6 +2911,7 @@ function btVipNeeded(n){ return Math.floor(n/2)+1; }   // "more than 50%" of the
 
 function proceedToBtBriefing(){
   if(state.skirmishType==='koth'){ kothBriefingStart(); return; }
+  if(state.skirmishType==='shore'){ shoreBriefingStart(); return; }
   $id('fitmentScreen').style.display='none';
   const total = state.fleets.player.length;
   const n = Math.max(1, Math.min(total, btOpt.vipCount));
@@ -2907,6 +2924,7 @@ function proceedToBtBriefing(){
   $id('btBriefModal').classList.add('show');
 }
 function btRenderBriefing(){
+  if(state.bt && state.bt.shore){ shoreRenderBriefing(); return; }
   if(state.bt && state.bt.koth){ kothRenderBriefing(); return; }
   const bt = state.bt, n = bt.vipCount;
   const atkShips = state.fleets[btAttackerSide()];
@@ -2974,6 +2992,14 @@ function btLaneClear(islands, axis){
 }
 function btGenerateIslands(){
   const bt = state.bt;
+  if(bt.shore){   // random islands kept clear of both zones and the town, then the town itself as solid land
+    const r = bt.harbor.rect, rects = [bt.atkRect, bt.defRect, {x:r.x, y:r.y, w:r.w, h:r.h+30}];
+    for(let tries=0; tries<40; tries++){
+      const isl = generateIslands({ ignoreShips:true, avoidRects:rects });
+      if(btLaneClear(isl, 'x')) return isl.concat([bt.harbor]);
+    }
+    return [bt.harbor];
+  }
   const rects = bt.koth ? [bt.pRect, bt.aRect, ...bt.zones.map(kothZoneBox)] : [bt.atkRect, bt.defRect, bt.exitRect];
   for(let tries=0; tries<40; tries++){
     const isl = generateIslands({ ignoreShips:true, avoidRects:rects });
@@ -2983,7 +3009,7 @@ function btGenerateIslands(){
 }
 
 /* ---------- Placement rules ---------- */
-function btZoneFor(s){ if(state.bt.koth) return s.side==='player' ? state.bt.pRect : state.bt.aRect; return btRoleOf(s)==='attacker' ? state.bt.atkRect : state.bt.defRect; }
+function btZoneFor(s){ if(state.bt.shore) return s.side==='player' ? state.bt.atkRect : state.bt.defRect; if(state.bt.koth) return s.side==='player' ? state.bt.pRect : state.bt.aRect; return btRoleOf(s)==='attacker' ? state.bt.atkRect : state.bt.defRect; }
 // Returns null when (x,y,heading) is a legal spot for s, otherwise a short reason.
 function btPlacementCheck(s, x, y, heading){
   const bt = state.bt, zone = btZoneFor(s);
@@ -2998,7 +3024,7 @@ function btPlacementCheck(s, x, y, heading){
   }
   return null;
 }
-function btDefaultHeading(s){ if(state.bt.koth) return s.side==='player' ? state.bt.pHeading : state.bt.aHeading; return btRoleOf(s)==='attacker' ? state.bt.atkHeading : state.bt.defHeading; }
+function btDefaultHeading(s){ if(state.bt.shore) return s.side==='player' ? state.bt.atkHeading : state.bt.defHeading; if(state.bt.koth) return s.side==='player' ? state.bt.pHeading : state.bt.aHeading; return btRoleOf(s)==='attacker' ? state.bt.atkHeading : state.bt.defHeading; }
 function btAutoPlace(ships){
   const bt = state.bt;
   const todo = ships.filter(s=>!s.placed).sort((a,b)=>btRank(b)-btRank(a));
@@ -3050,7 +3076,7 @@ function btStartDeployment(preset){
   battleMusic.currentTime = 0; battleMusic.play().catch(()=>{});
   resizeCanvas();
   state.viewCenter.x = BOARD_W/2 - 160/(fitScale()*state.zoom*PX);   // nudge the board clear of the tray
-  logMsg('sys', bt.koth ? 'Deployment: drag your ships from the fleet list into your zone, then press Ready.' : `Deployment: you are the ${bt.playerRole}. Drag your ships from the fleet list onto the board, then press Ready.`);
+  logMsg('sys', (bt.koth || bt.shore) ? 'Deployment: drag your ships from the fleet list into your zone, then press Ready.' : `Deployment: you are the ${bt.playerRole}. Drag your ships from the fleet list onto the board, then press Ready.`);
   if(mp.on && !bt.koth && bt.playerRole==='defender'){
     const vips = state.fleets.ai.filter(s=>s.isVip);
     logMsg('sys', `The enemy's VIP${vips.length>1?'s':''}: ${vips.map(v=>`★ ${shipLabel(v)} (${v.type})`).join(', ')}.`);
@@ -3084,8 +3110,10 @@ function btRenderTray(){
         ${s.placed?`<button class="dtRemove" data-ship="${s.id}" title="Take back off the board">✕</button>`:''}
       </div>${extra}`;
   }).join('');
-  tray.innerHTML = `<div class="dtHead">DEPLOYMENT <span class="dtRole">${bt.koth?'KING OF THE HILL':(playerAtk?'ATTACKER':'DEFENDER')}</span></div>
-    <div class="dtHint">${bt.koth
+  tray.innerHTML = `<div class="dtHead">DEPLOYMENT <span class="dtRole">${bt.koth?'KING OF THE HILL':(bt.shore?'SHORE BOMBARDMENT':(playerAtk?'ATTACKER':'DEFENDER'))}</span></div>
+    <div class="dtHint">${bt.shore
+      ? `Deploy inside the <b style="color:#ff9a5c">orange</b> band on the south edge, then sail north and shell the harbor's targets.`
+      : bt.koth
       ? `Deploy inside the <b style="color:#5cb8ff">blue</b> band on the ${bt.pEdge} edge. Then fight for the <b style="color:#ffd84a">capture zones</b>.`
       : playerAtk
       ? `Deploy inside the <b style="color:#ff9a5c">orange</b> band on the ${bt.atkEdge} edge. ★ marks your VIPs. Reach the <b style="color:#4be08a">green</b> Exit Zone.`
@@ -3216,6 +3244,7 @@ canvas.addEventListener('mousedown', (e)=>{
 function btDrawZones(scale){
   const bt = state.bt; if(!bt) return;
   if(bt.koth){ kothDrawZones(scale); return; }
+  if(bt.shore){ shoreDrawZones(scale); return; }
   const deploying = state.phase==='deploy';
   const box = (r, fill, stroke, label, opts)=>{
     opts = opts || {};
@@ -3283,8 +3312,9 @@ function btDrawVipMark(s, p, len, wid){
 }
 function btUpdateHud(){
   const el = $id('btHud'); if(!el) return;
-  const hint = $id('topHint'); if(hint) hint.style.display = (btActive()||kothActive()) ? 'none' : '';
+  const hint = $id('topHint'); if(hint) hint.style.display = (btActive()||kothActive()||shoreActive()) ? 'none' : '';
   if(kothActive()){ kothUpdateHud(el); return; }
+  if(shoreActive()){ shoreUpdateHud(el); return; }
   if(!btActive()){ el.innerHTML = ''; return; }
   if(state.phase==='deploy'){ el.innerHTML = '<b>BREAKTHROUGH</b> · deployment'; return; }
   const vips = state.fleets[btAttackerSide()].filter(s=>s.isVip);
@@ -3909,6 +3939,249 @@ window.addEventListener('mouseup', (e)=>{
   }
   // (Clicking empty water no longer closes the open ship: close it from the fleet list.)
 });
+
+/* ============================== SHORE BOMBARDMENT ============================== */
+// The attacker (always the player, for now) sails in from the south edge of an 800" x 800" sea to shell a harbor town on
+// the north edge. The defender has ships plus four fixed coastal batteries; five buildings in the town are the targets.
+// Destroying targets worth more than half the town's points within 15 rounds wins; otherwise the defender wins, and
+// losing the whole attacking fleet loses at once. Batteries and buildings are "sites", not ships: they never move, are
+// never hit by torpedoes, mines or rams, roll no critical damage, and shots at or from them ignore line of sight.
+const SHORE_ROUND_LIMIT = 15;
+const SHORE_TOWN_W = 600;   // the town picture's width on the board, in inches
+const SHORE_ATK_DEPTH = 150;
+const SHORE_BATTERY = { range:250, damage:12, gunnery:11, shots:1, traverse:30, arcHalf:60, armor:40, structure:25, size:28 };
+const SHORE_BUILDING_TO_HIT = 3;   // buildings don't move: +3 on the roll to hit them
+const SHORE_TOWNS = [
+  { img:"assets/harbor-town-01.png", w:1527, h:759,
+    poly:[[0.3425,0.0],[0.3497,0.0],[0.3635,0.0369],[0.3883,0.0171],[0.4047,0.0422],[0.4519,0.0224],[0.48,0.0646],[0.4918,0.0632],[0.5043,0.0198],[0.516,0.0646],[0.5553,0.0474],[0.5743,0.0725],[0.5848,0.0461],[0.5959,0.0474],[0.6077,0.0672],[0.6451,0.0527],[0.6582,0.0237],[0.6961,0.0145],[0.7132,0.0303],[0.7302,0.0725],[0.742,0.0777],[0.7485,0.0619],[0.759,0.0632],[0.7708,0.0975],[0.7721,0.141],[0.7891,0.1318],[0.8107,0.1581],[0.8153,0.1805],[0.8657,0.2082],[0.8834,0.2437],[0.888,0.2991],[0.8985,0.3294],[0.9162,0.3347],[0.9247,0.3597],[0.9234,0.3794],[0.9358,0.3874],[0.9411,0.4045],[0.9574,0.4071],[0.9692,0.4519],[0.9869,0.4796],[0.9804,0.5665],[0.9902,0.5889],[0.9876,0.6219],[0.9935,0.6377],[0.9823,0.6443],[0.9777,0.6311],[0.9725,0.6495],[0.9876,0.7115],[0.9804,0.751],[0.9915,0.7971],[0.9856,0.834],[0.9921,0.8893],[0.983,0.9223],[0.9993,0.9262],[0.9993,0.9368],[0.9876,0.942],[0.9836,0.9236],[0.9764,0.9249],[0.9758,0.9433],[0.9587,0.9644],[0.9378,0.9618],[0.928,0.942],[0.907,0.9433],[0.9116,0.9671],[0.9005,0.9763],[0.8939,0.9526],[0.9018,0.946],[0.8965,0.9275],[0.9077,0.8814],[0.8828,0.8485],[0.8887,0.8129],[0.8566,0.8248],[0.8507,0.8195],[0.8513,0.8024],[0.833,0.7971],[0.8428,0.7773],[0.8134,0.7694],[0.8389,0.6719],[0.8179,0.6561],[0.8094,0.6719],[0.795,0.664],[0.7714,0.7088],[0.7538,0.697],[0.7525,0.6759],[0.7747,0.6258],[0.7603,0.6047],[0.7662,0.5639],[0.7308,0.5362],[0.7308,0.5059],[0.7099,0.5033],[0.6791,0.4756],[0.685,0.4097],[0.666,0.3979],[0.6392,0.4427],[0.6248,0.4295],[0.6392,0.3781],[0.5855,0.3505],[0.5704,0.3887],[0.5586,0.3847],[0.5599,0.3478],[0.5455,0.3399],[0.4637,0.3399],[0.4637,0.3676],[0.4584,0.3702],[0.4525,0.3702],[0.4447,0.3426],[0.408,0.3557],[0.4276,0.3926],[0.4276,0.4111],[0.4158,0.4229],[0.3779,0.3781],[0.3713,0.3808],[0.3818,0.4545],[0.3936,0.4704],[0.3942,0.4862],[0.3766,0.5033],[0.3569,0.4796],[0.3458,0.4901],[0.3327,0.4822],[0.3477,0.5178],[0.3477,0.5349],[0.3222,0.5797],[0.3405,0.6021],[0.3451,0.6298],[0.3576,0.6495],[0.3576,0.668],[0.3418,0.6877],[0.2849,0.6179],[0.2639,0.6364],[0.2292,0.5942],[0.1722,0.6719],[0.1749,0.6904],[0.1886,0.6733],[0.1978,0.6943],[0.1886,0.7088],[0.1729,0.6983],[0.1663,0.7101],[0.1762,0.7352],[0.1631,0.7563],[0.1657,0.7826],[0.1546,0.7839],[0.1532,0.7615],[0.1336,0.751],[0.1179,0.7576],[0.1041,0.7444],[0.1054,0.7233],[0.0851,0.7009],[0.0891,0.6733],[0.0583,0.6693],[0.0714,0.639],[0.0537,0.6166],[0.0616,0.5665],[0.0354,0.5481],[0.021,0.5507],[0.0,0.5152],[0.0065,0.4822],[0.0,0.4466],[0.0131,0.3926],[0.0321,0.3689],[0.0334,0.307],[0.0367,0.2978],[0.0419,0.307],[0.0445,0.336],[0.055,0.3267],[0.0714,0.2964],[0.0799,0.2556],[0.0969,0.253],[0.1107,0.2292],[0.1133,0.195],[0.1316,0.1792],[0.1401,0.141],[0.1572,0.1673],[0.1755,0.1568],[0.2076,0.166],[0.2168,0.1291],[0.2312,0.1212],[0.2358,0.1001],[0.2646,0.087],[0.2731,0.0474],[0.3235,0.0408],[0.3425,0.0013]],
+    batteries:[[0.10,0.57],[0.93,0.82],[0.30,0.55],[0.78,0.62]],
+    targets:[ {name:'West Warehouses', at:[0.30,0.42], pts:3, art:0}, {name:'Customs House', at:[0.50,0.22], pts:3, art:1},
+              {name:'East Warehouses', at:[0.66,0.33], pts:3, art:6}, {name:'Dockyard Hangar', at:[0.72,0.42], pts:2, art:2},
+              {name:'Fuel Depot', at:[0.89,0.62], pts:2, art:3} ] },
+  { img:"assets/harbor-town-02.png", w:1526, h:993,
+    poly:[[0.3657,0.0],[0.4266,0.0423],[0.4404,0.0342],[0.4567,0.0393],[0.4915,0.0081],[0.5308,0.0473],[0.5537,0.0433],[0.5609,0.0211],[0.5721,0.0171],[0.5786,0.0211],[0.5786,0.0373],[0.6042,0.0514],[0.6376,0.0473],[0.6684,0.0161],[0.6835,0.0262],[0.6972,0.0201],[0.732,0.0634],[0.7529,0.0614],[0.7667,0.0443],[0.7805,0.0514],[0.7857,0.0675],[0.7995,0.0755],[0.8014,0.0967],[0.8218,0.1007],[0.829,0.14],[0.844,0.137],[0.8552,0.1601],[0.8742,0.1641],[0.8794,0.2024],[0.9083,0.2135],[0.9161,0.2508],[0.9318,0.2669],[0.9456,0.3011],[0.945,0.3192],[0.9699,0.3696],[0.964,0.3887],[0.979,0.4008],[0.9771,0.4109],[0.9679,0.4139],[0.9581,0.3998],[0.9626,0.428],[0.9502,0.4371],[0.9699,0.4995],[0.9535,0.5297],[0.9699,0.5861],[0.9581,0.6405],[0.9771,0.6596],[0.9869,0.6898],[0.9856,0.7251],[0.9771,0.7382],[0.983,0.7664],[0.9744,0.7976],[0.9875,0.7815],[0.9993,0.7946],[0.9961,0.8066],[0.983,0.8107],[0.9967,0.8348],[0.983,0.8449],[0.9777,0.863],[0.9843,0.8872],[0.979,0.9164],[0.9502,0.9607],[0.9594,0.9799],[0.9567,0.9899],[0.9397,0.9869],[0.9436,0.9648],[0.9279,0.9688],[0.9083,0.9517],[0.9187,0.9829],[0.903,0.999],[0.8919,0.9829],[0.9024,0.9527],[0.8853,0.9587],[0.8624,0.9476],[0.8434,0.9094],[0.8309,0.9023],[0.8368,0.8862],[0.8473,0.8882],[0.8453,0.8691],[0.8231,0.8822],[0.8106,0.8681],[0.8231,0.8258],[0.8185,0.7936],[0.8021,0.7744],[0.8145,0.7533],[0.8165,0.7281],[0.8303,0.6979],[0.8277,0.6858],[0.7988,0.6616],[0.7595,0.7583],[0.7438,0.7825],[0.7359,0.7805],[0.7241,0.7684],[0.7248,0.7543],[0.7405,0.7221],[0.7405,0.6949],[0.7615,0.6516],[0.728,0.6224],[0.7097,0.6425],[0.6992,0.6254],[0.7012,0.6052],[0.6881,0.5932],[0.6592,0.6506],[0.6429,0.6425],[0.6402,0.6254],[0.6579,0.578],[0.6474,0.576],[0.6448,0.5599],[0.6638,0.5126],[0.6383,0.4935],[0.6219,0.5468],[0.6042,0.568],[0.5852,0.5539],[0.5924,0.5267],[0.5885,0.5065],[0.6042,0.4693],[0.574,0.4572],[0.5662,0.4884],[0.5531,0.5045],[0.5387,0.4864],[0.5433,0.4481],[0.5007,0.4441],[0.4882,0.4481],[0.4869,0.4783],[0.4699,0.4804],[0.4685,0.4924],[0.4594,0.4985],[0.4443,0.4612],[0.4096,0.4794],[0.4286,0.5468],[0.4115,0.5629],[0.3906,0.5458],[0.3781,0.5065],[0.3611,0.5227],[0.365,0.572],[0.3814,0.6163],[0.3814,0.6314],[0.3702,0.6445],[0.3598,0.6455],[0.3152,0.5841],[0.3028,0.5962],[0.3145,0.6244],[0.2995,0.6334],[0.3218,0.6596],[0.3152,0.7009],[0.3257,0.7412],[0.3362,0.7543],[0.3355,0.7714],[0.3224,0.7905],[0.3119,0.7885],[0.287,0.7583],[0.27,0.7714],[0.2667,0.7452],[0.2556,0.7462],[0.2425,0.7764],[0.1979,0.7744],[0.1822,0.8077],[0.1828,0.8238],[0.1671,0.8399],[0.1553,0.8701],[0.1356,0.8691],[0.1311,0.8399],[0.1239,0.8379],[0.114,0.8389],[0.1173,0.855],[0.1127,0.8651],[0.0996,0.8651],[0.0944,0.853],[0.1068,0.8308],[0.0839,0.8137],[0.0937,0.7845],[0.0832,0.7734],[0.0773,0.7905],[0.0636,0.7946],[0.0505,0.7744],[0.0662,0.7442],[0.0845,0.7543],[0.0773,0.7301],[0.0806,0.7019],[0.0708,0.716],[0.0629,0.709],[0.0714,0.6939],[0.0695,0.6838],[0.0537,0.6989],[0.038,0.6858],[0.0485,0.6616],[0.0655,0.6747],[0.0682,0.6546],[0.0452,0.6324],[0.0347,0.6485],[0.0203,0.6415],[0.0242,0.6234],[0.0341,0.6173],[0.0374,0.5952],[0.0288,0.5831],[0.0269,0.5539],[0.002,0.5257],[0.0085,0.5076],[0.017,0.5035],[0.0164,0.4924],[0.0,0.4713],[0.0144,0.4572],[0.0033,0.4411],[0.0164,0.4179],[0.0183,0.3938],[0.0269,0.3857],[0.0393,0.4018],[0.0583,0.3797],[0.0544,0.3464],[0.0459,0.3323],[0.0603,0.289],[0.0452,0.2548],[0.0478,0.2296],[0.0557,0.2095],[0.0845,0.1984],[0.0878,0.1742],[0.1114,0.148],[0.1278,0.1742],[0.1343,0.1732],[0.1645,0.1239],[0.1841,0.1158],[0.1972,0.1259],[0.209,0.1088],[0.2221,0.1128],[0.2339,0.0967],[0.2274,0.0725],[0.2307,0.0584],[0.2477,0.0363],[0.2588,0.0393],[0.2785,0.0151],[0.2942,0.0282],[0.3139,0.0262],[0.3375,0.004],[0.3545,0.0181],[0.3657,0.001]],
+    batteries:[[0.12,0.70],[0.88,0.80],[0.33,0.60],[0.75,0.62]],
+    targets:[ {name:'West Warehouses', at:[0.30,0.52], pts:3, art:0}, {name:'Customs House', at:[0.49,0.33], pts:3, art:1},
+              {name:'East Warehouses', at:[0.64,0.43], pts:3, art:6}, {name:'Dockyard Hangar', at:[0.72,0.50], pts:2, art:2},
+              {name:'Fuel Depot', at:[0.87,0.64], pts:2, art:3} ] }
+];
+const SHORE_TOWN_IMGS = SHORE_TOWNS.map(t=>mkIslandImg(t.img));
+const SHORE_BUILDING_IMGS = [
+  ["assets/harbor-building-01.png","assets/harbor-building-01-damaged.png"], ["assets/harbor-building-02.png","assets/harbor-building-02-damaged.png"],
+  ["assets/harbor-building-03.png","assets/harbor-building-03-damaged.png"], ["assets/harbor-building-04.png","assets/harbor-building-04-damaged.png"],
+  ["assets/harbor-building-05.png","assets/harbor-building-05-damaged.png"], ["assets/harbor-building-06.png","assets/harbor-building-06-damaged.png"],
+  ["assets/harbor-building-07.png","assets/harbor-building-07-damaged.png"], ["assets/harbor-building-08.png","assets/harbor-building-08-damaged.png"]
+].map(pair=>pair.map(mkIslandImg));
+const SHORE_RUBBLE_IMGS = ["assets/harbor-rubble-01.png","assets/harbor-rubble-02.png"].map(mkIslandImg);
+const SHORE_BATTERY_BASE_IMGS = ["assets/battery-base-01.png","assets/battery-base-02.png","assets/battery-base-03.png","assets/battery-base-04.png"].map(mkIslandImg);
+const SHORE_TURRET_IMG = mkIslandImg("assets/battery-turret.png");
+const SHORE_TURRET_FIRE_IMGS = ["assets/battery-turret-fire-01.png","assets/battery-turret-fire-02.png","assets/battery-turret-fire-03.png","assets/battery-turret-fire-04.png","assets/battery-turret-fire-05.png"].map(mkIslandImg);
+const SHORE_BATTERY_WRECK_IMG = mkIslandImg("assets/battery-wreck-05.png");
+const SHORE_SMOKE_IMG = mkIslandImg("assets/battery-smoke-01.png");
+const SHORE_TURRET_PIVOT_FROM_BOTTOM = 54.5;   // px from the bottom of the turret picture to its turning point (109 x 179 picture)
+
+function shoreActive(){ return state.skirmishType==='shore' && !!state.bt && !!state.bt.shore; }
+function shoreSites(){ return shoreActive() ? state.bt.sites : []; }
+function shoreLiveSites(){ return shoreSites().filter(s=>!s.destroyed); }
+// What the player's guns may aim at: the enemy ships, plus the harbor's batteries and buildings in a Shore Bombardment.
+function enemyTargets(){ return state.fleets.ai.filter(e=>!e.destroyed).concat(shoreLiveSites()); }
+
+// The defender: the attacker's fleet minus its two smallest ships (never fewer than 2), with 30% of them (rounded up),
+// biggest first, one class smaller. A Frigate stays a Frigate.
+function shoreDefenderFleet(attacker){
+  const list = [];
+  SHORE_SIZES_DESC().forEach(t=>{ for(let i=0;i<(attacker[t]||0);i++) list.push(t); });
+  const n = Math.max(2, list.length-2);
+  const take = list.slice(0, Math.min(n, Math.max(0, list.length-2)));
+  const fill = list.length ? list[list.length-1] : 'Frigate';
+  while(take.length < n) take.push(fill);
+  for(let i=0;i<Math.ceil(0.3*take.length);i++) take[i] = SHIP_ORDER[Math.max(0, SHIP_ORDER.indexOf(take[i])-1)];
+  const out = {}; SHIP_ORDER.forEach(t=>{ out[t] = 0; }); take.forEach(t=>{ out[t]++; });
+  return out;
+}
+function SHORE_SIZES_DESC(){ return SHIP_ORDER.slice().reverse(); }
+
+function shoreMakeBoard(){
+  const town = SHORE_TOWNS[Math.floor(Math.random()*SHORE_TOWNS.length)];
+  const townIdx = SHORE_TOWNS.indexOf(town);
+  const tw = SHORE_TOWN_W, th = tw*town.h/town.w, tx = (BOARD_W-tw)/2, ty = 0;
+  const at = (u,v)=>({ x: tx+u*tw, y: ty+v*th });
+  const harbor = { harbor:true, townIdx, points: town.poly.map(([u,v])=>at(u,v)), cx: tx+tw/2, cy: ty+th/2, rect:{x:tx, y:ty, w:tw, h:th} };
+  const sites = [];
+  town.batteries.forEach(([u,v],i)=>{
+    const p = at(u,v), B = SHORE_BATTERY;
+    sites.push(shoreMakeSite('battery', 'SB'+i, `Battery ${'ABCD'[i]}`, 'Coastal Battery', p, B.armor, B.structure, B.size, 0, i));
+  });
+  town.targets.forEach((t,i)=>{
+    const p = at(t.at[0], t.at[1]), big = t.pts>=3;
+    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', p, 30, big?30:20, big?46:38, t.pts, t.art));
+  });
+  return { shore:true, playerRole:'attacker', townIdx, harbor, sites, ready:false,
+    atkRect:{x:0, y:BOARD_H-SHORE_ATK_DEPTH, w:BOARD_W, h:SHORE_ATK_DEPTH},
+    defRect:{x:280, y:th*0.45, w:240, h:th*0.55+70},
+    atkHeading:0, defHeading:180, atkEdge:'south' };
+}
+function shoreMakeSite(kind, id, name, type, p, armor, structure, size, pts, art){
+  const facing = {prow:armor, starboard:armor, stern:armor, port:armor};
+  return { id, site:kind, side:'ai', name, type, x:p.x, y:p.y, heading:180, hullLen:size, hullWide:size,
+    armor:Object.assign({}, facing), armorMax:Object.assign({}, facing), shields:{prow:0, starboard:0, stern:0, port:0}, shieldsMax:0,
+    structureMax:structure, structureCur:structure, destroyed:false, weaponStats:{}, points:pts, art,
+    turretFacing:180, aimTargetId:null, firedAt:null };
+}
+function shoreTotalPoints(){ return shoreSites().filter(s=>s.site==='building').reduce((n,s)=>n+s.points,0); }
+function shoreNeeded(){ return Math.floor(shoreTotalPoints()/2)+1; }   // more than half
+function shoreScore(){ return shoreSites().filter(s=>s.site==='building' && s.destroyed).reduce((n,s)=>n+s.points,0); }
+
+/* ---------- Briefing ---------- */
+function shoreBriefingStart(){
+  $id('fitmentScreen').style.display='none';
+  state.bt = shoreMakeBoard();
+  [...state.fleets.player, ...state.fleets.ai].forEach(s=>{ s.isVip=false; s.placed=false; s.extracted=false; s.depPreview=null; });
+  shoreRenderBriefing();
+  $id('btBriefModal').classList.add('show');
+}
+function shoreRenderBriefing(){
+  const bt = state.bt, need = shoreNeeded(), total = shoreTotalPoints();
+  const defs = state.fleets.ai.map(s=>s.type);
+  $id('btBriefBox').innerHTML = `<h1>Shore Bombardment — Mission Briefing</h1>
+    <p>An enemy harbor lies on the <b>north</b> shore. Sail in from the <b>south</b> edge and shell its buildings. Its <b style="color:#ff9a5c">coastal batteries</b> and a defending squadron will try to stop you.</p>
+    <ul>
+      <li>Five buildings are targets: big ones are worth <b>3 points</b>, smaller ones <b>2</b>. Destroy targets worth <b>${need} of the ${total} points</b> within <b>${SHORE_ROUND_LIMIT} rounds</b> to win.</li>
+      <li>Four coastal batteries guard the harbor: 250" guns, 12 damage, one shot a round, aimed within 60° either side of due south. They can be knocked out too.</li>
+      <li>Batteries and buildings are on land: torpedoes and mines can't hurt them, and nothing blocks the line of fire to or from them. Buildings are easy to hit (+3).</li>
+      <li>The harbor's piers and coastline are solid land: sail into them and you run aground.</li>
+      <li>You lose if the round limit runs out or your whole fleet is sunk. Sinking the defending ships alone does not win: the batteries fight on.</li>
+    </ul>
+    <h3>Your role</h3>
+    <div class="row" style="justify-content:center;gap:8px;margin:6px 0;">
+      <button class="primary" disabled style="opacity:1;">Attacker</button>
+      <button disabled title="Coming soon">Defender<br><small>Coming soon</small></button>
+    </div>
+    <p class="smallDim" style="text-align:center;">The defenders: ${defs.length} ship${defs.length===1?'':'s'} (${defs.join(', ')}) and 4 coastal batteries.</p>
+    <div class="row" style="justify-content:center;margin-top:12px;gap:10px;">
+      <button id="btBriefBackBtn">← Back</button>
+      <button class="primary" id="btBriefGoBtn">Begin Deployment →</button>
+    </div>`;
+  $id('btBriefBackBtn').onclick = ()=>{ $id('btBriefModal').classList.remove('show'); $id('fitmentScreen').style.display='flex'; renderFitmentScreen(); };
+  $id('btBriefGoBtn').onclick = ()=>{ $id('btBriefModal').classList.remove('show'); btStartDeployment(); };
+}
+
+/* ---------- Batteries: aiming and firing ---------- */
+// After the fleets have moved, each battery swings (30° at most) toward the nearest attacker in reach, staying within
+// 60° of due south. It fires its one shot in the Firing phase if that ship is inside its 25° cone and within 250".
+function shoreAimBatteries(){
+  const foes = state.fleets.player.filter(e=>!e.destroyed);
+  shoreLiveSites().filter(s=>s.site==='battery').forEach(b=>{
+    const B = SHORE_BATTERY, centre = 180;
+    const inArc = brg=> Math.abs(angDiff(brg, centre)) <= B.arcHalf + TURRET_CONE_HALF;
+    const cands = foes.filter(e=> dist(b.x,b.y,e.x,e.y) <= B.range*1.15 && inArc(bearingFromTo(b.x,b.y,e.x,e.y)));
+    if(!cands.length){ b.aimTargetId = null; return; }
+    const t = cands.reduce((a,c)=> dist(b.x,b.y,a.x,a.y) < dist(b.x,b.y,c.x,c.y) ? a : c);
+    b.aimTargetId = t.id;
+    let want = bearingFromTo(b.x,b.y,t.x,t.y);
+    const off = angDiff(want, centre); if(Math.abs(off) > B.arcHalf) want = normDeg(centre + Math.sign(off)*B.arcHalf);
+    const step = Math.max(-B.traverse, Math.min(B.traverse, angDiff(want, b.turretFacing)));
+    b.turretFacing = normDeg(b.turretFacing + step);
+  });
+}
+function shoreBatteriesFire(){
+  shoreLiveSites().filter(s=>s.site==='battery' && s.structureCur>0).forEach(b=>{
+    const t = shipById(b.aimTargetId);
+    if(!t || t.destroyed) return;
+    const B = SHORE_BATTERY, d = dist(b.x,b.y,t.x,t.y), brg = bearingFromTo(b.x,b.y,t.x,t.y);
+    if(d > B.range || !inTurretArc(b.turretFacing, brg)) return;
+    b.firedAt = performance.now();
+    resolveAttack({range:B.range, damage:B.damage, gunnery:B.gunnery}, t, brg, d, `${b.name} coastal gun`, 'Heavy Cannon', b);
+  });
+}
+
+/* ---------- Damage, scoring and the end of the battle ---------- */
+// End of each Firing phase: sites with no Structure left are destroyed (an explosion, then the wreck or the rubble).
+function shoreResolveSites(){
+  if(!shoreActive() || !state.bt.ready) return;
+  shoreLiveSites().filter(s=>s.structureCur<=0).forEach(s=>{
+    s.destroyed = true;
+    spawnEffect('explosion', s.x, s.y);
+    if(s.site==='building') logMsg('hit', `${s.name} is destroyed! +${s.points} points (${shoreScore()} of ${shoreNeeded()} needed).`);
+    else logMsg('hit', `${s.name} is knocked out!`);
+  });
+}
+function shoreCheckWin(){
+  if(!shoreActive() || !state.bt.ready) return null;
+  if(!state.fleets.player.some(s=>!s.destroyed)){ state.btEndNote = 'DEFEAT. Your bombardment fleet has been sunk.'; return 'ai'; }
+  if(shoreScore() >= shoreNeeded()){ state.btEndNote = `VICTORY! The harbor is in ruins: ${shoreScore()} points of targets destroyed.`; return 'player'; }
+  return null;
+}
+function shoreEndCheck(){
+  if(!shoreActive() || !state.bt.ready || state.round < SHORE_ROUND_LIMIT) return null;
+  state.btEndNote = `DEFEAT. ${SHORE_ROUND_LIMIT} rounds are up and the harbor still stands: ${shoreScore()} of the ${shoreNeeded()} points needed.`;
+  return 'ai';
+}
+
+/* ---------- Drawing and HUD ---------- */
+function shoreDrawHarbor(isl){
+  const img = SHORE_TOWN_IMGS[isl.townIdx], r = isl.rect;
+  const a = worldToScreen(r.x, r.y), b = worldToScreen(r.x+r.w, r.y+r.h);
+  if(img.complete) ctx.drawImage(img, a.x, a.y, b.x-a.x, b.y-a.y);
+}
+function shoreDrawZones(scale){
+  const bt = state.bt;
+  if(state.phase!=='deploy') return;
+  const box = (r, fill, stroke, label, bold)=>{
+    const a = worldToScreen(r.x, r.y), b = worldToScreen(r.x+r.w, r.y+r.h);
+    ctx.save(); ctx.fillStyle = fill; ctx.fillRect(a.x, a.y, b.x-a.x, b.y-a.y);
+    ctx.strokeStyle = stroke; ctx.lineWidth = bold?3:1.5; ctx.setLineDash([8,6]); ctx.strokeRect(a.x, a.y, b.x-a.x, b.y-a.y); ctx.setLineDash([]);
+    ctx.fillStyle = stroke; ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText(label, (a.x+b.x)/2, (a.y+b.y)/2); ctx.restore();
+  };
+  box(bt.atkRect, `rgba(255,150,80,${state.deployDrag?0.22:0.13})`, '#ff9a5c', 'YOUR DEPLOYMENT ZONE', true);
+  box(bt.defRect, 'rgba(90,160,255,0.08)', '#5cb8ff', 'DEFENDERS', false);
+}
+function shoreDrawSites(scale){
+  if(!shoreActive()) return;
+  const now = performance.now();
+  shoreSites().forEach(s=>{
+    const p = worldToScreen(s.x, s.y), px = s.hullLen*scale;
+    const drawCentered = (img, w)=>{ if(!img.complete || !img.naturalWidth) return; const h = w*img.naturalHeight/img.naturalWidth; ctx.drawImage(img, p.x-w/2, p.y-h/2, w, h); };
+    ctx.save();
+    if(s.site==='building'){
+      if(s.destroyed) drawCentered(SHORE_RUBBLE_IMGS[s.art%2], px*1.05);
+      else drawCentered(SHORE_BUILDING_IMGS[s.art][s.structureCur <= s.structureMax/2 ? 1 : 0], px);
+    } else if(s.destroyed){
+      drawCentered(SHORE_BATTERY_WRECK_IMG, px*1.1);
+    } else {
+      const base = SHORE_BATTERY_BASE_IMGS[s.art % SHORE_BATTERY_BASE_IMGS.length];
+      drawCentered(base, px);
+      // the turret, turned to where it is aiming; the firing frames play for half a second after a shot
+      const k = base.naturalWidth ? px/base.naturalWidth : 0;
+      let tim = SHORE_TURRET_IMG;
+      if(s.firedAt && now - s.firedAt < 500) tim = SHORE_TURRET_FIRE_IMGS[Math.min(4, Math.floor((now - s.firedAt)/100))];
+      if(k && tim.complete && tim.naturalWidth){
+        const w = tim.naturalWidth*k, h = tim.naturalHeight*k, pivotY = h - SHORE_TURRET_PIVOT_FROM_BOTTOM*k;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(s.turretFacing*DEG2RAD);
+        ctx.drawImage(tim, -w/2, -pivotY, w, h);
+        ctx.restore();
+      }
+      if(s.structureCur <= s.structureMax/2) drawCentered(SHORE_SMOKE_IMG, px*0.8);
+    }
+    ctx.restore();
+    // name and damage bar
+    ctx.save(); ctx.textAlign = 'center'; ctx.font = 'bold 10px Segoe UI';
+    const top = p.y - px/2 - 6;
+    ctx.fillStyle = s.destroyed ? 'rgba(200,200,200,0.8)' : (s.site==='battery' ? '#ff9a5c' : '#ffd84a');
+    ctx.fillText(s.destroyed ? `${s.name} (destroyed)` : (s.site==='building' ? `${s.name} · ${s.points} pts` : s.name), p.x, top-5);
+    if(!s.destroyed){
+      const bw = Math.max(26, px*0.8), f = s.structureCur/s.structureMax;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(p.x-bw/2, top-2, bw, 4);
+      ctx.fillStyle = f>0.5 ? '#4be08a' : (f>0.25 ? '#e8c15a' : '#ff5566'); ctx.fillRect(p.x-bw/2, top-2, bw*f, 4);
+    }
+    ctx.restore();
+  });
+}
+function shoreUpdateHud(el){
+  if(state.phase==='deploy'){ el.innerHTML = '<b>SHORE BOMBARDMENT</b> · deployment'; return; }
+  const bats = shoreSites().filter(s=>s.site==='battery'), up = bats.filter(s=>!s.destroyed).length;
+  el.innerHTML = `<span style="color:#ffd84a">⚓</span> Harbor <b style="color:#5cb8ff">${shoreScore()}</b> / ${shoreNeeded()} pts needed · Batteries ${up}/${bats.length} firing · <b>R${Math.min(state.round,SHORE_ROUND_LIMIT)}/${SHORE_ROUND_LIMIT}</b>`;
+}
 
 /* ============================== CAMERA: zoom (scroll) + pan (right-drag) ============================== */
 canvas.addEventListener('wheel', (e)=>{
@@ -4538,7 +4811,7 @@ function shipHasFireTarget(s){
   const deadTur = deadWater(s);
   const port = live(s.broadsidePort), stbd = live(s.broadsideStarboard), tur = deadTur ? [] : live(s.turretWeapons);
   if(!port.length && !stbd.length && !tur.length) return false;
-  return state.fleets.ai.some(e=>{
+  return enemyTargets().some(e=>{
     if(e.destroyed) return false;
     const d = dist(s.x,s.y,e.x,e.y);
     const bearing = bearingFromTo(s.x,s.y,e.x,e.y);
@@ -4547,7 +4820,7 @@ function shipHasFireTarget(s){
     const ok = (port.length && reach(port) && inBroadsideArc(s.heading, bearing, 'port'))
             || (stbd.length && reach(stbd) && inBroadsideArc(s.heading, bearing, 'starboard'))
             || (tur.length && turReach && inTurretArc(s.turretFacing, bearing));
-    return ok && !lineBlockedByIsland(s.x,s.y,e.x,e.y) && !shipBlockingLine(s, e);
+    return ok && (!!e.site || (!lineBlockedByIsland(s.x,s.y,e.x,e.y) && !shipBlockingLine(s, e)));   // shots at harbor sites ignore line of sight
   });
 }
 // Which player ships have something to shoot at, and which of those haven't confirmed targeting yet.
@@ -4640,6 +4913,7 @@ function startFiringBatch(shots){
 function releasePendingEffects(){
   const hitTargets = new Map(), missTargets = new Map();
   pendingEffects.forEach(e=>{
+    if(e.target && e.target.site){ if(e.type==='hitwindow') spawnEffect('explosion', e.target.x, e.target.y); return; }
     if(e.type==='hitwindow'){
       // If a ship takes more than one hit this round, remember if ANY of them was a torpedo —
       // that's the clip it gets, even if gunfire also landed on it.
@@ -4792,6 +5066,7 @@ function applyGroundingIfNeeded(s, path){
 function checkWin(){
   if(btActive()) return btCheckWin();
   if(kothActive()) return kothCheckWin();
+  if(shoreActive()) return shoreCheckWin();
   const pAlive = state.fleets.player.some(s=>!s.destroyed);
   const aAlive = state.fleets.ai.some(s=>!s.destroyed);
   if(!pAlive) return 'ai';
@@ -4807,7 +5082,7 @@ function endGame(winner, reason){
   const msg = reason==='surrender' ? (winner==='player' ? 'Your opponent has surrendered the battle.' : 'You have surrendered the battle.')
     : reason==='left' ? 'Your opponent has left the battle.'
     : reason==='lost' ? 'The battle ends without a result.'
-    : (((btActive()||kothActive()) && state.btEndNote) ? state.btEndNote : (winner==='player' ? 'VICTORY! The enemy fleet is annihilated.' : 'DEFEAT. Your fleet has been destroyed.'));
+    : (((btActive()||kothActive()||shoreActive()) && state.btEndNote) ? state.btEndNote : (winner==='player' ? 'VICTORY! The enemy fleet is annihilated.' : 'DEFEAT. Your fleet has been destroyed.'));
   logMsg('sys', msg);
   updatePhaseBanner();
   clearCritPopups();
@@ -4888,6 +5163,11 @@ function showSummary(winner, reason){
     const r = btResult();
     btBlock = `<div class="summaryShip"><div class="summaryShipHead"><b style="color:#ffd84a">★ Breakthrough result</b> <span class="smallDim">${r.ex} of ${r.vips.length} VIP${r.vips.length>1?'s':''} extracted — ${r.need} needed</span></div>
       ${r.vips.map(v=>`<div style="font-size:12px;">★ ${shipLabel(v)} <span class="smallDim">${v.type}</span> — ${v.extracted?'<span style="color:var(--good)">extracted</span>':(v.destroyed?'<span style="color:var(--bad)">lost</span>':'still afloat')}</div>`).join('')}</div>`;
+  }
+  if(shoreActive() && reason!=='surrender'){
+    const b = shoreSites().filter(x=>x.site==='building'), bats = shoreSites().filter(x=>x.site==='battery');
+    btBlock = `<div class="summaryShip"><div class="summaryShipHead"><b style="color:#ffd84a">⚓ Shore Bombardment result</b> <span class="smallDim">${shoreScore()} of ${shoreNeeded()} points needed · ${bats.filter(x=>x.destroyed).length} of ${bats.length} batteries knocked out · ${state.round} round${state.round===1?'':'s'}</span></div>
+      ${b.map(x=>`<div style="font-size:12px;">${x.name} <span class="smallDim">${x.points} pts</span> — ${x.destroyed?'<span style="color:var(--good)">destroyed</span>':`standing (${Math.round(x.structureCur)}/${x.structureMax})`}</div>`).join('')}</div>`;
   }
   if(kothActive() && reason!=='surrender'){
     const k = state.bt.score;
@@ -5002,11 +5282,12 @@ function resolveAttack(weapon, target, bearingAttackerToTarget, dist_, weaponNam
   const gMod = target.grounded ? 5 : 0; // aground and exposed — much easier to hit
   // A ship under Full Reverse Stop is slow and easy to hit: +3 against it from guns (not mines).
   const fMod = (target.activeOrder==='reverse' && weaponKey!=='Mine' && weaponKey!=='Torpedo') ? 3 : 0;
-  const total = roll + rMod + sMod + gMod + fMod;
+  const bMod = target.site==='building' ? SHORE_BUILDING_TO_HIT : 0;   // a harbor building doesn't move
+  const total = roll + rMod + sMod + gMod + fMod + bMod;
   // Rule: hit if (roll + range/sun/grounded modifiers) exceeds the FIRING ship's Gunnery stat.
   const isHit = total > weapon.gunnery;
   if(!isHit){
-    logMsg('miss', `${weaponName} misses (roll ${roll}${rMod>=0?'+':''}${rMod}${sMod?sMod:''}${gMod?'+'+gMod:''}${fMod?'+'+fMod+' (full reverse)':''} = ${total} vs Gunnery ${weapon.gunnery}).`);
+    logMsg('miss', `${weaponName} misses (roll ${roll}${rMod>=0?'+':''}${rMod}${sMod?sMod:''}${gMod?'+'+gMod:''}${fMod?'+'+fMod+' (full reverse)':''}${bMod?'+'+bMod+' (building)':''} = ${total} vs Gunnery ${weapon.gunnery}).`);
     pendingEffects.push({type:'misswindow', target});
     return false;
   }
@@ -5021,9 +5302,9 @@ function fireBroadside(ship, side, target){
   if(weapons.every(e=>!e || e.shotsLeft<=0)){ logMsg('miss', `${shipLabel(ship)} broadside (${side}) is out of shots for this turn.`); return; }
   const bearing = bearingFromTo(ship.x,ship.y,target.x,target.y);
   if(!inBroadsideArc(ship.heading, bearing, side)){ logMsg('miss', `${shipLabel(ship)} broadside (${side}) has no target in arc.`); return; }
-  const blockingIsland = lineBlockedByIsland(ship.x,ship.y,target.x,target.y);
+  const blockingIsland = !target.site && lineBlockedByIsland(ship.x,ship.y,target.x,target.y);
   if(blockingIsland){ logMsg('miss', `${shipLabel(ship)} broadside (${side}) — an island blocks the line of sight to ${shipLabel(target)}.`); return; }
-  const blockingShip = shipBlockingLine(ship, target);
+  const blockingShip = !target.site && shipBlockingLine(ship, target);
   if(blockingShip){ logMsg('miss', `${shipLabel(ship)} broadside (${side}) — ${shipLabel(blockingShip)} is in the way of ${shipLabel(target)}.`); return; }
   const d = dist(ship.x,ship.y,target.x,target.y);
   weapons.forEach(entry=>{
@@ -5047,9 +5328,9 @@ function fireTurrets(ship, target){
   if(focusActive(ship) && target.id!==ship.focusTargetId){ logMsg('miss', `${shipLabel(ship)} is on Focus Target: its turrets can only fire at the ship they are locked on.`); return; }
   const bearing = bearingFromTo(ship.x,ship.y,target.x,target.y);
   if(!inTurretArc(ship.turretFacing, bearing)) { logMsg('miss', `${shipLabel(ship)} turrets have no target in arc.`); return; }
-  const blockingIsland = lineBlockedByIsland(ship.x,ship.y,target.x,target.y);
+  const blockingIsland = !target.site && lineBlockedByIsland(ship.x,ship.y,target.x,target.y);
   if(blockingIsland){ logMsg('miss', `${shipLabel(ship)} turrets — an island blocks the line of sight to ${shipLabel(target)}.`); return; }
-  const blockingShip = shipBlockingLine(ship, target);
+  const blockingShip = !target.site && shipBlockingLine(ship, target);
   if(blockingShip){ logMsg('miss', `${shipLabel(ship)} turrets — ${shipLabel(blockingShip)} is in the way of ${shipLabel(target)}.`); return; }
   const d = dist(ship.x,ship.y,target.x,target.y);
   const cost = turretFireCost(ship, target);
@@ -5349,9 +5630,11 @@ function advanceToSpecialOrders(){
   btExtractionCheck();   // Breakthrough: attackers fully in the Exit Zone leave the battle now
   purgeDestroyed();
   kothScoreRound();      // King of the Hill: whoever holds each zone takes points from it
+  shoreResolveSites();   // Shore Bombardment: wrecked batteries and buildings are destroyed and scored
   let winner = checkWin();
   if(!winner) winner = kothEndCheck();
   if(!winner) winner = btRoundLimitReached();
+  if(!winner) winner = shoreEndCheck();
   if(winner){ endGame(winner, winner==='player'?'victory':'defeat'); return; }
   state.phase='special'; state.activeSide='player';
   allShips().forEach(sh=>{
@@ -5715,6 +5998,7 @@ function resolveTurretAiming(){
     allShips().filter(s=>!deadWater(s)).forEach(aimConfirmedTurret);
     return;
   }
+  shoreAimBatteries();   // Shore Bombardment: the coastal batteries swing toward the attackers
   // The AI picks the nearest enemy (judged from where everyone has ended up) and swings onto it.
   const players = state.fleets.player.filter(e=>!e.destroyed);
   state.fleets.ai.filter(s=>!s.destroyed && !deadWater(s)).forEach(s=>{
@@ -5743,6 +6027,7 @@ function aimConfirmedTurret(s){
   }
 }
 function aiDoFiring(){
+  shoreBatteriesFire();
   // Note: no purgeDestroyed() here — sinkings from this round's fire aren't marked until
   // endFiringPhase() runs, so a ship reduced to 0 structure by an earlier shot in this same
   // simultaneous volley is still a valid target for whatever else was aimed at it.
@@ -5993,7 +6278,7 @@ function targetOrdersHTML(s){
       <div class="smallDim">${t && !t.destroyed ? `Locked on <b>${shipLabel(t)}</b> for this round. The turrets reach twice as far, but only at this ship.` : 'The focus target has been sunk: the turrets have nothing to fire at this round.'}</div>
     </div>`;
   }
-  const enemies = state.fleets.ai.filter(e=>!e.destroyed);
+  const enemies = enemyTargets();
   const cur = enemies.some(e=>e.id===s.aimTargetId) ? s.aimTargetId : '';
   const confirmed = !!s.targetConfirmed && !!cur;
   const tgt = cur ? shipById(cur) : null;
@@ -6209,7 +6494,7 @@ function specialOrdersHTML(s){
   }
   if(s.specialOrderMode==='focus'){
     const locked = !!s.flagOrderConfirmed;
-    const enemies = state.fleets.ai.filter(e=>!e.destroyed);
+    const enemies = enemyTargets();
     const pick = enemies.find(e=>e.id===s.focusPick) || null;
     const r = Math.max(...s.turretWeapons.filter(Boolean).map(e=>WEAPONS[e.weapon].range));
     return `<div class="card">
@@ -6347,7 +6632,7 @@ function confirmExtraMove(){
   updatePhaseBanner(); render(); renderPanel();
 }
 function firingOrdersHTML(s){
-  const enemies = state.fleets.ai.filter(e=>!e.destroyed);
+  const enemies = enemyTargets();
   if(!s.queuedFire) s.queuedFire = { broadsidePort: [], broadsideStarboard: [], turret: [], torpedo: [] };
   const q = s.queuedFire;
   const locked = s.firingConfirmed;
@@ -6371,7 +6656,7 @@ function firingOrdersHTML(s){
     <h3 style="margin:2px 0;color:var(--gold);">Fire Control</h3>
     <div class="row"><label>Target:</label>
       <select id="fireTargetSel" ${locked?'disabled':''}>
-      ${enemies.map(e=>`<option value="${e.id}" ${fireSel && fireSel.id===e.id?'selected':''}>${shipLabelTyped(e)} (${Math.round(dist(s.x,s.y,e.x,e.y))}")${lineBlockedByIsland(s.x,s.y,e.x,e.y)?' — island blocks LOS':(shipBlockingLine(s,e)?' — ship blocks LOS':'')}</option>`).join('')}
+      ${enemies.map(e=>`<option value="${e.id}" ${fireSel && fireSel.id===e.id?'selected':''}>${shipLabelTyped(e)} (${Math.round(dist(s.x,s.y,e.x,e.y))}")${e.site?'':(lineBlockedByIsland(s.x,s.y,e.x,e.y)?' — island blocks LOS':(shipBlockingLine(s,e)?' — ship blocks LOS':''))}</option>`).join('')}
       </select>
     </div>
     ${deadWater(s) && s.turretWeapons.some(Boolean) ? '<div class="smallDim" style="color:#ff9a6c;margin-bottom:4px;">&#9888; Dead in the water: turrets cannot fire. Broadsides still can.</div>' : ''}
