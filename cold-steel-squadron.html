@@ -4049,6 +4049,8 @@ function btReady(){
 function btRevealAndFight(){
   [...state.fleets.player, ...state.fleets.ai].forEach(s=>{ s.turretFacing = s.heading; s.turretSyncHeading = s.heading; s.depPreview=null; });
   state.bt.ready = true;
+  // Shore Bombardment: the attacking fleet comes in already steaming flat out.
+  if(shoreActive()) state.fleets.player.forEach(s=>{ s.movement = s.baseMovement*s.topSpeedMult; s.lastDistance = s.movement; });
   state.viewCenter = { x:BOARD_W/2, y:BOARD_H/2 };
   state.phase = 'movement'; state.activeSide = 'player';
   logMsg('sys', 'Both sides are Ready — the deployments are revealed. Battle is joined.');
