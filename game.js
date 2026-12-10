@@ -2065,6 +2065,7 @@ function drawTorpedoLanes(scale){
 function drawIslands(){
   state.islands.forEach(isl=>{
     if(isl.harbor){ shoreDrawHarbor(isl); return; }
+    if(isl.rock) return;   // offshore rocks are part of the harbor picture
     const sprite = ISLAND_SPRITES[isl.spriteIdx];
     if(sprite && sprite.img.complete){
       // Stretch the sprite over the polygon's own bounding box — since each island's collision
@@ -2992,7 +2993,7 @@ function btLaneClear(islands, axis){
 }
 function btGenerateIslands(){
   const bt = state.bt;
-  if(bt.shore) return [bt.harbor];   // no other islands: the town itself is the only land
+  if(bt.shore) return [bt.harbor, ...bt.harbor.rocks];   // no other islands: the coast and its rocks are the only land
   const rects = bt.koth ? [bt.pRect, bt.aRect, ...bt.zones.map(kothZoneBox)] : [bt.atkRect, bt.defRect, bt.exitRect];
   for(let tries=0; tries<40; tries++){
     const isl = generateIslands({ ignoreShips:true, avoidRects:rects });
@@ -3934,32 +3935,26 @@ window.addEventListener('mouseup', (e)=>{
 });
 
 /* ============================== SHORE BOMBARDMENT ============================== */
-// The attacker (always the player, for now) sails in from the south edge of a 1,400" x 1,200" sea to shell a harbor town on
-// the north edge (no other islands). The defender has ships plus four fixed coastal batteries; five buildings in the town are the targets.
+// The attacker (always the player, for now) sails in from the south edge of a 1,400" x 1,000" sea to shell a harbor town on
+// the north edge (no other islands). The defender has ships plus six fixed coastal batteries; five buildings in the town are the targets.
 // Destroying targets worth more than half the town's points within 15 rounds wins; otherwise the defender wins, and
 // losing the whole attacking fleet loses at once. Batteries and buildings are "sites", not ships: they never move, are
 // never hit by torpedoes, mines or rams, roll no critical damage, and shots at or from them ignore line of sight.
 const SHORE_ROUND_LIMIT = 15;
-const SHORE_BOARD_W = 1400, SHORE_BOARD_H = 1200;
-const SHORE_TOWN_W = 1200;  // the town picture's width on the board, in inches
+const SHORE_BOARD_W = 1400, SHORE_BOARD_H = 1000;
 const SHORE_ATK_DEPTH = 150;
 const SHORE_BATTERY = { range:250, damage:12, gunnery:11, shots:1, traverse:30, arcHalf:60, armor:40, structure:25, size:14 };
 const SHORE_BUILDING_TO_HIT = 3;   // buildings don't move: +3 on the roll to hit them
-const SHORE_TOWNS = [
-  { img:"assets/harbor-town-01.png", w:1527, h:759,
-    poly:[[0.3425,0.0],[0.3497,0.0],[0.3635,0.0369],[0.3883,0.0171],[0.4047,0.0422],[0.4519,0.0224],[0.48,0.0646],[0.4918,0.0632],[0.5043,0.0198],[0.516,0.0646],[0.5553,0.0474],[0.5743,0.0725],[0.5848,0.0461],[0.5959,0.0474],[0.6077,0.0672],[0.6451,0.0527],[0.6582,0.0237],[0.6961,0.0145],[0.7132,0.0303],[0.7302,0.0725],[0.742,0.0777],[0.7485,0.0619],[0.759,0.0632],[0.7708,0.0975],[0.7721,0.141],[0.7891,0.1318],[0.8107,0.1581],[0.8153,0.1805],[0.8657,0.2082],[0.8834,0.2437],[0.888,0.2991],[0.8985,0.3294],[0.9162,0.3347],[0.9247,0.3597],[0.9234,0.3794],[0.9358,0.3874],[0.9411,0.4045],[0.9574,0.4071],[0.9692,0.4519],[0.9869,0.4796],[0.9804,0.5665],[0.9902,0.5889],[0.9876,0.6219],[0.9935,0.6377],[0.9823,0.6443],[0.9777,0.6311],[0.9725,0.6495],[0.9876,0.7115],[0.9804,0.751],[0.9915,0.7971],[0.9856,0.834],[0.9921,0.8893],[0.983,0.9223],[0.9993,0.9262],[0.9993,0.9368],[0.9876,0.942],[0.9836,0.9236],[0.9764,0.9249],[0.9758,0.9433],[0.9587,0.9644],[0.9378,0.9618],[0.928,0.942],[0.907,0.9433],[0.9116,0.9671],[0.9005,0.9763],[0.8939,0.9526],[0.9018,0.946],[0.8965,0.9275],[0.9077,0.8814],[0.8828,0.8485],[0.8887,0.8129],[0.8566,0.8248],[0.8507,0.8195],[0.8513,0.8024],[0.833,0.7971],[0.8428,0.7773],[0.8134,0.7694],[0.8389,0.6719],[0.8179,0.6561],[0.8094,0.6719],[0.795,0.664],[0.7714,0.7088],[0.7538,0.697],[0.7525,0.6759],[0.7747,0.6258],[0.7603,0.6047],[0.7662,0.5639],[0.7308,0.5362],[0.7308,0.5059],[0.7099,0.5033],[0.6791,0.4756],[0.685,0.4097],[0.666,0.3979],[0.6392,0.4427],[0.6248,0.4295],[0.6392,0.3781],[0.5855,0.3505],[0.5704,0.3887],[0.5586,0.3847],[0.5599,0.3478],[0.5455,0.3399],[0.4637,0.3399],[0.4637,0.3676],[0.4584,0.3702],[0.4525,0.3702],[0.4447,0.3426],[0.408,0.3557],[0.4276,0.3926],[0.4276,0.4111],[0.4158,0.4229],[0.3779,0.3781],[0.3713,0.3808],[0.3818,0.4545],[0.3936,0.4704],[0.3942,0.4862],[0.3766,0.5033],[0.3569,0.4796],[0.3458,0.4901],[0.3327,0.4822],[0.3477,0.5178],[0.3477,0.5349],[0.3222,0.5797],[0.3405,0.6021],[0.3451,0.6298],[0.3576,0.6495],[0.3576,0.668],[0.3418,0.6877],[0.2849,0.6179],[0.2639,0.6364],[0.2292,0.5942],[0.1722,0.6719],[0.1749,0.6904],[0.1886,0.6733],[0.1978,0.6943],[0.1886,0.7088],[0.1729,0.6983],[0.1663,0.7101],[0.1762,0.7352],[0.1631,0.7563],[0.1657,0.7826],[0.1546,0.7839],[0.1532,0.7615],[0.1336,0.751],[0.1179,0.7576],[0.1041,0.7444],[0.1054,0.7233],[0.0851,0.7009],[0.0891,0.6733],[0.0583,0.6693],[0.0714,0.639],[0.0537,0.6166],[0.0616,0.5665],[0.0354,0.5481],[0.021,0.5507],[0.0,0.5152],[0.0065,0.4822],[0.0,0.4466],[0.0131,0.3926],[0.0321,0.3689],[0.0334,0.307],[0.0367,0.2978],[0.0419,0.307],[0.0445,0.336],[0.055,0.3267],[0.0714,0.2964],[0.0799,0.2556],[0.0969,0.253],[0.1107,0.2292],[0.1133,0.195],[0.1316,0.1792],[0.1401,0.141],[0.1572,0.1673],[0.1755,0.1568],[0.2076,0.166],[0.2168,0.1291],[0.2312,0.1212],[0.2358,0.1001],[0.2646,0.087],[0.2731,0.0474],[0.3235,0.0408],[0.3425,0.0013]],
-    batteries:[[0.10,0.57],[0.93,0.82],[0.30,0.55],[0.78,0.62]],
-    targets:[ {name:'West Warehouses', at:[0.30,0.42], pts:3, art:0}, {name:'Customs House', at:[0.50,0.22], pts:3, art:1},
-              {name:'East Warehouses', at:[0.66,0.33], pts:3, art:6}, {name:'Dockyard Hangar', at:[0.72,0.42], pts:2, art:2},
-              {name:'Fuel Depot', at:[0.89,0.62], pts:2, art:3} ] },
-  { img:"assets/harbor-town-02.png", w:1526, h:993,
-    poly:[[0.3657,0.0],[0.4266,0.0423],[0.4404,0.0342],[0.4567,0.0393],[0.4915,0.0081],[0.5308,0.0473],[0.5537,0.0433],[0.5609,0.0211],[0.5721,0.0171],[0.5786,0.0211],[0.5786,0.0373],[0.6042,0.0514],[0.6376,0.0473],[0.6684,0.0161],[0.6835,0.0262],[0.6972,0.0201],[0.732,0.0634],[0.7529,0.0614],[0.7667,0.0443],[0.7805,0.0514],[0.7857,0.0675],[0.7995,0.0755],[0.8014,0.0967],[0.8218,0.1007],[0.829,0.14],[0.844,0.137],[0.8552,0.1601],[0.8742,0.1641],[0.8794,0.2024],[0.9083,0.2135],[0.9161,0.2508],[0.9318,0.2669],[0.9456,0.3011],[0.945,0.3192],[0.9699,0.3696],[0.964,0.3887],[0.979,0.4008],[0.9771,0.4109],[0.9679,0.4139],[0.9581,0.3998],[0.9626,0.428],[0.9502,0.4371],[0.9699,0.4995],[0.9535,0.5297],[0.9699,0.5861],[0.9581,0.6405],[0.9771,0.6596],[0.9869,0.6898],[0.9856,0.7251],[0.9771,0.7382],[0.983,0.7664],[0.9744,0.7976],[0.9875,0.7815],[0.9993,0.7946],[0.9961,0.8066],[0.983,0.8107],[0.9967,0.8348],[0.983,0.8449],[0.9777,0.863],[0.9843,0.8872],[0.979,0.9164],[0.9502,0.9607],[0.9594,0.9799],[0.9567,0.9899],[0.9397,0.9869],[0.9436,0.9648],[0.9279,0.9688],[0.9083,0.9517],[0.9187,0.9829],[0.903,0.999],[0.8919,0.9829],[0.9024,0.9527],[0.8853,0.9587],[0.8624,0.9476],[0.8434,0.9094],[0.8309,0.9023],[0.8368,0.8862],[0.8473,0.8882],[0.8453,0.8691],[0.8231,0.8822],[0.8106,0.8681],[0.8231,0.8258],[0.8185,0.7936],[0.8021,0.7744],[0.8145,0.7533],[0.8165,0.7281],[0.8303,0.6979],[0.8277,0.6858],[0.7988,0.6616],[0.7595,0.7583],[0.7438,0.7825],[0.7359,0.7805],[0.7241,0.7684],[0.7248,0.7543],[0.7405,0.7221],[0.7405,0.6949],[0.7615,0.6516],[0.728,0.6224],[0.7097,0.6425],[0.6992,0.6254],[0.7012,0.6052],[0.6881,0.5932],[0.6592,0.6506],[0.6429,0.6425],[0.6402,0.6254],[0.6579,0.578],[0.6474,0.576],[0.6448,0.5599],[0.6638,0.5126],[0.6383,0.4935],[0.6219,0.5468],[0.6042,0.568],[0.5852,0.5539],[0.5924,0.5267],[0.5885,0.5065],[0.6042,0.4693],[0.574,0.4572],[0.5662,0.4884],[0.5531,0.5045],[0.5387,0.4864],[0.5433,0.4481],[0.5007,0.4441],[0.4882,0.4481],[0.4869,0.4783],[0.4699,0.4804],[0.4685,0.4924],[0.4594,0.4985],[0.4443,0.4612],[0.4096,0.4794],[0.4286,0.5468],[0.4115,0.5629],[0.3906,0.5458],[0.3781,0.5065],[0.3611,0.5227],[0.365,0.572],[0.3814,0.6163],[0.3814,0.6314],[0.3702,0.6445],[0.3598,0.6455],[0.3152,0.5841],[0.3028,0.5962],[0.3145,0.6244],[0.2995,0.6334],[0.3218,0.6596],[0.3152,0.7009],[0.3257,0.7412],[0.3362,0.7543],[0.3355,0.7714],[0.3224,0.7905],[0.3119,0.7885],[0.287,0.7583],[0.27,0.7714],[0.2667,0.7452],[0.2556,0.7462],[0.2425,0.7764],[0.1979,0.7744],[0.1822,0.8077],[0.1828,0.8238],[0.1671,0.8399],[0.1553,0.8701],[0.1356,0.8691],[0.1311,0.8399],[0.1239,0.8379],[0.114,0.8389],[0.1173,0.855],[0.1127,0.8651],[0.0996,0.8651],[0.0944,0.853],[0.1068,0.8308],[0.0839,0.8137],[0.0937,0.7845],[0.0832,0.7734],[0.0773,0.7905],[0.0636,0.7946],[0.0505,0.7744],[0.0662,0.7442],[0.0845,0.7543],[0.0773,0.7301],[0.0806,0.7019],[0.0708,0.716],[0.0629,0.709],[0.0714,0.6939],[0.0695,0.6838],[0.0537,0.6989],[0.038,0.6858],[0.0485,0.6616],[0.0655,0.6747],[0.0682,0.6546],[0.0452,0.6324],[0.0347,0.6485],[0.0203,0.6415],[0.0242,0.6234],[0.0341,0.6173],[0.0374,0.5952],[0.0288,0.5831],[0.0269,0.5539],[0.002,0.5257],[0.0085,0.5076],[0.017,0.5035],[0.0164,0.4924],[0.0,0.4713],[0.0144,0.4572],[0.0033,0.4411],[0.0164,0.4179],[0.0183,0.3938],[0.0269,0.3857],[0.0393,0.4018],[0.0583,0.3797],[0.0544,0.3464],[0.0459,0.3323],[0.0603,0.289],[0.0452,0.2548],[0.0478,0.2296],[0.0557,0.2095],[0.0845,0.1984],[0.0878,0.1742],[0.1114,0.148],[0.1278,0.1742],[0.1343,0.1732],[0.1645,0.1239],[0.1841,0.1158],[0.1972,0.1259],[0.209,0.1088],[0.2221,0.1128],[0.2339,0.0967],[0.2274,0.0725],[0.2307,0.0584],[0.2477,0.0363],[0.2588,0.0393],[0.2785,0.0151],[0.2942,0.0282],[0.3139,0.0262],[0.3375,0.004],[0.3545,0.0181],[0.3657,0.001]],
-    batteries:[[0.12,0.70],[0.88,0.80],[0.33,0.60],[0.75,0.62]],
-    targets:[ {name:'West Warehouses', at:[0.30,0.52], pts:3, art:0}, {name:'Customs House', at:[0.49,0.33], pts:3, art:1},
-              {name:'East Warehouses', at:[0.64,0.43], pts:3, art:6}, {name:'Dockyard Hangar', at:[0.72,0.50], pts:2, art:2},
-              {name:'Fuel Depot', at:[0.87,0.64], pts:2, art:3} ] }
-];
-const SHORE_TOWN_IMGS = SHORE_TOWNS.map(t=>mkIslandImg(t.img));
+// The harbor map covers the whole board: the coast picture (2000 x 860 px) along the top, then open sea, at 0.7" a pixel.
+// Its coastline and offshore rocks (traced from the picture) are solid land; the gun emplacement squares on the shore
+// hold the batteries, and five waterfront buildings are the targets. Positions are in pixels of the picture.
+const SHORE_MAP = { img:"assets/harbor-map.jpg", px:0.7, w:2000, h:860,
+  land:[[[0.0,0.0],[0.9995,0.0],[0.9995,0.6384],[0.975,0.6372],[0.9525,0.6105],[0.9485,0.6128],[0.9415,0.6349],[0.929,0.636],[0.924,0.6488],[0.9285,0.6733],[0.9225,0.7],[0.904,0.7],[0.899,0.6779],[0.8925,0.6907],[0.8785,0.7012],[0.879,0.686],[0.8735,0.6779],[0.8715,0.6581],[0.874,0.6372],[0.869,0.6291],[0.8585,0.6349],[0.8535,0.6279],[0.853,0.614],[0.858,0.5953],[0.8555,0.5872],[0.8405,0.5837],[0.8335,0.5744],[0.8365,0.5907],[0.8225,0.5907],[0.8165,0.5756],[0.829,0.5581],[0.8195,0.55],[0.8125,0.5616],[0.8055,0.5605],[0.791,0.5826],[0.7795,0.5814],[0.781,0.6035],[0.7755,0.6093],[0.7715,0.6314],[0.765,0.6267],[0.7635,0.6453],[0.7575,0.6512],[0.7595,0.6709],[0.7555,0.6919],[0.739,0.686],[0.732,0.6965],[0.732,0.7047],[0.725,0.693],[0.7375,0.686],[0.737,0.6721],[0.7275,0.6721],[0.7225,0.6605],[0.7155,0.6593],[0.7125,0.6767],[0.707,0.6802],[0.704,0.6744],[0.7035,0.6616],[0.7135,0.6442],[0.7105,0.6314],[0.7005,0.6302],[0.698,0.6233],[0.6925,0.6302],[0.69,0.6209],[0.681,0.6198],[0.675,0.6047],[0.663,0.6],[0.659,0.5895],[0.654,0.6047],[0.6485,0.6047],[0.6465,0.6221],[0.6405,0.6302],[0.635,0.6279],[0.631,0.614],[0.62,0.6116],[0.6185,0.5942],[0.611,0.5872],[0.6115,0.5686],[0.5995,0.5372],[0.602,0.514],[0.6185,0.4721],[0.6205,0.4581],[0.597,0.4488],[0.5985,0.436],[0.621,0.4314],[0.619,0.4116],[0.6095,0.4035],[0.611,0.3953],[0.6175,0.3919],[0.618,0.3837],[0.606,0.3593],[0.5845,0.3965],[0.579,0.3977],[0.577,0.3872],[0.6015,0.343],[0.5895,0.3093],[0.5845,0.3116],[0.5745,0.3012],[0.557,0.3616],[0.551,0.364],[0.5495,0.3512],[0.564,0.2919],[0.541,0.2721],[0.533,0.314],[0.5325,0.2686],[0.518,0.2698],[0.515,0.3291],[0.5085,0.3256],[0.5085,0.2674],[0.502,0.2663],[0.499,0.2837],[0.4935,0.2686],[0.475,0.2686],[0.473,0.2802],[0.4825,0.3372],[0.4755,0.3395],[0.4665,0.2884],[0.4625,0.2849],[0.458,0.2895],[0.4575,0.3012],[0.4645,0.3453],[0.459,0.35],[0.446,0.2884],[0.4355,0.2942],[0.4395,0.3209],[0.436,0.3279],[0.431,0.3035],[0.4235,0.2965],[0.4115,0.264],[0.418,0.3081],[0.41,0.3163],[0.405,0.3058],[0.4035,0.3116],[0.41,0.3233],[0.3995,0.35],[0.425,0.3849],[0.427,0.3942],[0.422,0.4023],[0.3945,0.3663],[0.384,0.3919],[0.385,0.4047],[0.3935,0.4047],[0.3945,0.4116],[0.385,0.4128],[0.3835,0.4233],[0.3955,0.4279],[0.394,0.4349],[0.3845,0.436],[0.384,0.4488],[0.4165,0.45],[0.4185,0.4616],[0.384,0.4721],[0.405,0.5256],[0.407,0.5488],[0.396,0.5826],[0.3895,0.593],[0.3805,0.5942],[0.3775,0.6151],[0.365,0.6349],[0.355,0.6372],[0.352,0.6302],[0.3525,0.6105],[0.347,0.5988],[0.349,0.5849],[0.3375,0.5756],[0.337,0.5581],[0.329,0.557],[0.327,0.5477],[0.3225,0.557],[0.32,0.5465],[0.302,0.5535],[0.289,0.5372],[0.286,0.5442],[0.281,0.5256],[0.2745,0.5267],[0.271,0.5105],[0.266,0.5081],[0.268,0.536],[0.259,0.5453],[0.2535,0.5605],[0.2465,0.5605],[0.2475,0.5779],[0.252,0.5814],[0.247,0.593],[0.2475,0.6047],[0.2425,0.6105],[0.2445,0.6302],[0.2395,0.636],[0.2395,0.6465],[0.2295,0.6535],[0.218,0.6419],[0.208,0.6453],[0.2085,0.6256],[0.2145,0.6023],[0.203,0.5942],[0.2075,0.5605],[0.2,0.5547],[0.2025,0.5407],[0.195,0.536],[0.192,0.5163],[0.1805,0.5058],[0.179,0.4919],[0.1665,0.4953],[0.16,0.507],[0.1575,0.5267],[0.1345,0.5291],[0.1325,0.5186],[0.1275,0.5233],[0.129,0.5453],[0.136,0.5605],[0.126,0.5674],[0.1235,0.5535],[0.111,0.5698],[0.1265,0.6174],[0.117,0.6384],[0.109,0.6395],[0.0955,0.6267],[0.1005,0.5977],[0.0895,0.6093],[0.0785,0.6093],[0.076,0.5942],[0.069,0.5919],[0.07,0.5721],[0.051,0.5593],[0.045,0.564],[0.047,0.5849],[0.037,0.6047],[0.029,0.6047],[0.017,0.5919],[0.0,0.6081],[0.0,0.0012]],[[0.812,0.5767],[0.815,0.5791],[0.8195,0.5942],[0.811,0.5988],[0.806,0.5907],[0.804,0.5965],[0.7985,0.5977],[0.801,0.5884],[0.8115,0.5779]],[[0.188,0.5581],[0.1935,0.5628],[0.195,0.5791],[0.19,0.5826],[0.181,0.5802],[0.181,0.5733],[0.1875,0.5593]],[[0.226,0.6965],[0.23,0.7],[0.23,0.7174],[0.2235,0.7221],[0.2165,0.7163],[0.2225,0.7],[0.226,0.6977]],[[0.2795,0.5477],[0.284,0.55],[0.281,0.5593],[0.283,0.5686],[0.2795,0.5744],[0.275,0.5744],[0.272,0.5651],[0.275,0.5593],[0.2745,0.5535],[0.279,0.5488]],[[0.7595,0.7209],[0.764,0.7233],[0.7675,0.7372],[0.7625,0.7465],[0.7565,0.743],[0.7565,0.7279],[0.759,0.7221]],[[0.1975,0.6663],[0.2015,0.6698],[0.203,0.6849],[0.197,0.6895],[0.192,0.686],[0.192,0.6744],[0.197,0.6674]],[[0.776,0.6512],[0.7805,0.6558],[0.7815,0.6698],[0.7775,0.6767],[0.771,0.6709],[0.7735,0.6535],[0.7755,0.6523]],[[0.3355,0.6],[0.339,0.6],[0.343,0.6151],[0.3365,0.6209],[0.3305,0.6198],[0.33,0.614],[0.335,0.6012]],[[0.262,0.6372],[0.2685,0.6407],[0.267,0.6547],[0.2645,0.6593],[0.2595,0.6547],[0.2615,0.6384]]],
+  batteries:[[402,360],[465,460],[737,467],[1277,467],[1490,482],[1585,392]],
+  targets:[ {name:'West Warehouses', at:[723,343], pts:3, art:0}, {name:'Customs House', at:[966,163], pts:3, art:1},
+            {name:'East Warehouses', at:[1297,351], pts:3, art:6}, {name:'Dockyard Sheds', at:[840,191], pts:2, art:2},
+            {name:'Coal Wharf', at:[1245,200], pts:2, art:3} ] };
+const SHORE_MAP_IMG = mkIslandImg(SHORE_MAP.img);
 const SHORE_BUILDING_IMGS = [
   ["assets/harbor-building-01.png","assets/harbor-building-01-damaged.png"], ["assets/harbor-building-02.png","assets/harbor-building-02-damaged.png"],
   ["assets/harbor-building-03.png","assets/harbor-building-03-damaged.png"], ["assets/harbor-building-04.png","assets/harbor-building-04-damaged.png"],
@@ -3996,23 +3991,27 @@ function shoreDefenderFleet(attacker){
 function SHORE_SIZES_DESC(){ return SHIP_ORDER.slice().reverse(); }
 
 function shoreMakeBoard(){
-  const town = SHORE_TOWNS[Math.floor(Math.random()*SHORE_TOWNS.length)];
-  const townIdx = SHORE_TOWNS.indexOf(town);
-  const tw = SHORE_TOWN_W, th = tw*town.h/town.w, tx = (BOARD_W-tw)/2, ty = 0;
-  const at = (u,v)=>({ x: tx+u*tw, y: ty+v*th });
-  const harbor = { harbor:true, townIdx, points: town.poly.map(([u,v])=>at(u,v)), cx: tx+tw/2, cy: ty+th/2, rect:{x:tx, y:ty, w:tw, h:th} };
+  const M = SHORE_MAP, k = M.px;
+  const at = (x,y)=>({ x:x*k, y:y*k });
+  // the first outline is the mainland (it draws the whole map); the rest are offshore rocks, already in the picture
+  const land = M.land.map((poly,i)=>{
+    const points = poly.map(([u,v])=>at(u*M.w, v*M.h));
+    const xs = points.map(q=>q.x), ys = points.map(q=>q.y);
+    return { harbor: i===0, rock: i>0, points, cx:(Math.min(...xs)+Math.max(...xs))/2, cy:(Math.min(...ys)+Math.max(...ys))/2 };
+  });
+  const harbor = Object.assign(land[0], { rect:{x:0, y:0, w:BOARD_W, h:BOARD_H}, coastH: M.h*k, rocks: land.slice(1) });
   const sites = [];
-  town.batteries.forEach(([u,v],i)=>{
-    const p = at(u,v), B = SHORE_BATTERY;
-    sites.push(shoreMakeSite('battery', 'SB'+i, `Battery ${'ABCD'[i]}`, 'Coastal Battery', p, B.armor, B.structure, B.size, 0, i));
+  M.batteries.forEach(([x,y],i)=>{
+    const B = SHORE_BATTERY;
+    sites.push(shoreMakeSite('battery', 'SB'+i, `Battery ${'ABCDEF'[i]}`, 'Coastal Battery', at(x,y), B.armor, B.structure, B.size, 0, i));
   });
-  town.targets.forEach((t,i)=>{
-    const p = at(t.at[0], t.at[1]), big = t.pts>=3;
-    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', p, 30, big?30:20, big?46:38, t.pts, t.art));
+  M.targets.forEach((t,i)=>{
+    const big = t.pts>=3;
+    sites.push(shoreMakeSite('building', 'ST'+i, t.name, 'Harbor target', at(t.at[0], t.at[1]), 30, big?30:20, big?46:38, t.pts, t.art));
   });
-  return { shore:true, playerRole:'attacker', townIdx, harbor, sites, ready:false,
+  return { shore:true, playerRole:'attacker', harbor, sites, ready:false,
     atkRect:{x:0, y:BOARD_H-SHORE_ATK_DEPTH, w:BOARD_W, h:SHORE_ATK_DEPTH},
-    defRect:{x:tx+tw*0.3, y:th*0.45, w:tw*0.4, h:th*0.55+70},
+    defRect:{x:540, y:170, w:340, h:260},   // the bay and its mouth
     atkHeading:0, defHeading:180, atkEdge:'south' };
 }
 function shoreMakeSite(kind, id, name, type, p, armor, structure, size, pts, art){
@@ -4041,7 +4040,7 @@ function shoreRenderBriefing(){
     <p>An enemy harbor lies on the <b>north</b> shore. Sail in from the <b>south</b> edge and shell its buildings. Its <b style="color:#ff9a5c">coastal batteries</b> and a defending squadron will try to stop you.</p>
     <ul>
       <li>Five buildings are targets: big ones are worth <b>3 points</b>, smaller ones <b>2</b>. Destroy targets worth <b>${need} of the ${total} points</b> within <b>${SHORE_ROUND_LIMIT} rounds</b> to win.</li>
-      <li>Four coastal batteries guard the harbor: 250" guns, 12 damage, one shot a round, aimed within 60° either side of due south. They can be knocked out too.</li>
+      <li>Six coastal batteries, in the gun emplacements along the shore, guard the harbor: 250" guns, 12 damage, one shot a round, aimed within 60° either side of due south. They can be knocked out too.</li>
       <li>Batteries and buildings are on land: torpedoes and mines can't hurt them, and nothing blocks the line of fire to or from them. Buildings are easy to hit (+3).</li>
       <li>The harbor's piers and coastline are solid land: sail into them and you run aground.</li>
       <li>You lose if the round limit runs out or your whole fleet is sunk. Sinking the defending ships alone does not win: the batteries fight on.</li>
@@ -4051,7 +4050,7 @@ function shoreRenderBriefing(){
       <button class="primary" disabled style="opacity:1;">Attacker</button>
       <button disabled title="Coming soon">Defender<br><small>Coming soon</small></button>
     </div>
-    <p class="smallDim" style="text-align:center;">The defenders: ${defs.length} ship${defs.length===1?'':'s'} (${defs.join(', ')}) and 4 coastal batteries.</p>
+    <p class="smallDim" style="text-align:center;">The defenders: ${defs.length} ship${defs.length===1?'':'s'} (${defs.join(', ')}) and ${shoreSites().filter(x=>x.site==='battery').length} coastal batteries.</p>
     <div class="row" style="justify-content:center;margin-top:12px;gap:10px;">
       <button id="btBriefBackBtn">← Back</button>
       <button class="primary" id="btBriefGoBtn">Begin Deployment →</button>
@@ -4114,9 +4113,8 @@ function shoreEndCheck(){
 
 /* ---------- Drawing and HUD ---------- */
 function shoreDrawHarbor(isl){
-  const img = SHORE_TOWN_IMGS[isl.townIdx], r = isl.rect;
-  const a = worldToScreen(r.x, r.y), b = worldToScreen(r.x+r.w, r.y+r.h);
-  if(img.complete) ctx.drawImage(img, a.x, a.y, b.x-a.x, b.y-a.y);
+  const a = worldToScreen(0, 0), b = worldToScreen(BOARD_W, BOARD_H);
+  if(SHORE_MAP_IMG.complete) ctx.drawImage(SHORE_MAP_IMG, a.x, a.y, b.x-a.x, b.y-a.y);
 }
 function shoreDrawZones(scale){
   const bt = state.bt;
