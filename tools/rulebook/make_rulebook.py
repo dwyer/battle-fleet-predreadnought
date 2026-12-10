@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
-BUILD = 'v1.16.2'
+BUILD = 'v1.17.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIG = os.path.join(HERE, 'figures') + '/'
@@ -755,7 +755,7 @@ story.append(note('Reading the top bar', "During a King of the Hill battle the t
 # ---------------- 13. Shore Bombardment ----------------
 story.append(PageBreak())
 story.append(CondPageBreak(200)); story.append(H1('13. Shore Bombardment'))
-story.append(P("An enemy harbor town, 1,200\" across, lies along the north edge of a <b>1,400\" by 1,200\"</b> sea with <b>no other islands</b>. You are the <b>Attacker</b>: sail in from the south "
+story.append(P("An enemy harbor town wraps round a bay on the north edge of a <b>1,400\" by 1,000\"</b> sea. There are <b>no other islands</b>, only a few rocks off its cliffs. You are the <b>Attacker</b>: sail in from the south "
     "and shell the town's buildings, while its <b>coastal batteries</b> and a defending squadron try to stop you. The computer plays the defender. "
     "(Playing as the defender is shown on the briefing as \"coming soon\", and this battle cannot yet be played online.)"))
 story.append(img(FIG+'new-shore-harbor.jpg', W-2*M-60, 'Close up of the harbor: the target buildings and batteries sit among the town\'s own buildings, each with its name and a damage bar.'))
@@ -763,16 +763,16 @@ story.append(H2('Setting up'))
 story += steps("<b>Build your fleet</b> and <b>Fitment</b>. The same as Annihilation. The defenders are worked out from your fleet: they get "
     "<b>two ships fewer</b> (never fewer than 2), dropping your two smallest, and about <b>30% of them (rounded up), biggest first, are one class "
     "smaller</b>. For example, 2 Destroyers and 2 Battleships face a Heavy Cruiser and a Battleship.",
-    "<b>Briefing.</b> It explains the mission, lists the defenders and shows your role (Attacker). One of the two harbor towns is chosen at random.",
+    "<b>Briefing.</b> It explains the mission, lists the defenders and shows your role (Attacker).",
     "<b>Deployment.</b> You place every ship by hand in the orange band along the south edge, exactly as in Breakthrough (Section 11). The "
     "defenders' ships start in and just outside the bay, hidden until you press Ready.")
 story.append(H2('The harbor'))
-story += bullets("The town is solid land: its coastline, cliffs and piers work like an island. Sail into them and you run aground (Section 8). Ships "
+story += bullets("The town is solid land: its coastline, cliffs, rocks and piers work like an island. Sail into them and you run aground (Section 8). Ships "
     "may sail into the bay itself.",
     "<b>Five buildings</b> along the waterfront are the targets: the West and East Warehouses and the Customs House are worth <b>3 points</b> each, "
-    "the Dockyard Hangar and the Fuel Depot <b>2</b>, for 13 in all. Each has 30 armor on every side and 30 Structure (20 for the 2-point ones). "
+    "the Dockyard Sheds and the Coal Wharf <b>2</b>, for 13 in all. Each has 30 armor on every side and 30 Structure (20 for the 2-point ones). "
     "It shows its damaged picture at half Structure and turns to rubble when destroyed.",
-    "<b>Four coastal batteries</b>, one on each headland at the harbor mouth and one on each side of the inner harbor. Each has a gun of "
+    "<b>Six coastal batteries</b> in the gun emplacements along the shore: three on each side of the bay, two of them guarding its mouth. Each has a gun of "
     "<b>250\" range</b> for <b>12 damage</b>, one shot a round, Gunnery 11. Its turret turns at most 30° a round and points no more than 60° "
     "either side of due south; it fires at the nearest of your ships it can bring inside its 25° cone. A battery has 40 armor on every side, "
     "no shields and 25 Structure, and can be knocked out.",
@@ -780,8 +780,8 @@ story += bullets("The town is solid land: its coastline, cliffs and piers work l
     "<b>Line of sight does not apply</b> to shots at or from batteries and buildings: islands, the town and other ships never block them.",
     "Buildings do not move, so guns get <b>+3 on the roll to hit them</b>.")
 story.append(P("To aim at a battery or a building, pick it in the Turret Target or Fire Control list, or click it on the map, just like an enemy ship. "
-    "The buildings stand back from the water: from the middle of the bay only the Customs House is within a Heavy Cannon's 200\". To shell "
-    "them, sail up close to the quays (every target is 45\" to 95\" from open water), well inside the batteries' reach."))
+    "The buildings stand back from the quays, 30\" to 70\" from the water. From the bay mouth every target is 210\" to 250\" away, just "
+    "beyond a Heavy Cannon's 200\": to shell them you must sail into the bay, between the batteries."))
 story.append(H2('Winning and losing'))
 story += bullets("Wrecked batteries and buildings are destroyed at the <b>end of each Firing phase</b>, with an explosion.",
     "You <b>win</b> as soon as the buildings you have destroyed are worth <b>more than half the town's points</b> (7 of 13).",
@@ -864,7 +864,7 @@ story.append(table([['Item','Value'],
     ['Breakthrough zones','Attacker band 200" deep on the west or east edge; Exit Zone 200" x 100" on the opposite edge; Defender square 200" x 200" halfway between'],
     ['Breakthrough win','Attacker: more than 50% of VIPs extracted. Defender: otherwise (round limit 20), or if every defender is sunk the defender loses'],
     ['King of the Hill zones','1 to 5 zones of 5 to 30 points; circles 100" across; up to two at once; first ones within 175" of the centre; bands 150" deep on two opposite edges'],
-    ['Shore Bombardment','1,400" x 1,200", no other islands; harbor 1,200" across on the north edge; defenders = your fleet minus 2 (min 2), 30% one class smaller; 4 batteries (250", 12 dmg, 1 shot, '
+    ['Shore Bombardment','1,400" x 1,000", harbor town round a bay on the north edge, no other islands; defenders = your fleet minus 2 (min 2), 30% one class smaller; 6 batteries (250", 12 dmg, 1 shot, '
      '120\u00b0 arc); 5 buildings worth 3/3/3/2/2; win with more than half the points within 15 rounds'],
     ['King of the Hill scoring','End of each Firing phase, per zone: the side with more presence weight takes its winning margin (Frigate 1, Destroyer 1, Light 2, '
      'Medium 2, Heavy 3, Battleship 3; dead in the water half, rounded down). Ends when every zone is empty'],
