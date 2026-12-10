@@ -1,4 +1,4 @@
-# Cold Steel Squadron  (build v1.17.0)
+# Cold Steel Squadron  (build v1.17.1)
 
 (Formerly "Battle Fleet: Pre-Dreadnought"; the repository keeps its old name.)
 
@@ -16,7 +16,7 @@ special orders. It runs entirely in the browser: no install, server or internet 
   its winning margin in points; an emptied zone vanishes and the next appears elsewhere. Ends when every zone is empty
   (800" x 800").
 - **Shore Bombardment** - shell an enemy harbor (1,400" x 1,000": a harbor town round a bay, no other islands). You attack from the south; the computer defends with ships
-  (your fleet minus two, some a class smaller) and six coastal batteries. Destroy waterfront buildings worth more than half
+  (your fleet minus two, some a class smaller) and six coastal batteries. Your ships come in at top speed. Destroy waterfront buildings worth more than half
   the town's points within 15 rounds. (Playing as the defender, and online play, are coming later.)
 
 ## Multiplayer (Main Menu > Multiplayer)
@@ -55,7 +55,7 @@ map and the wheel zooms. The game saves nothing between sessions.
 - `style.css` - all styling.
 - `game.js` - all game logic.
 - `assets/` - images and music, referenced from the code as `assets/<name>`.
-- `docs/Cold_Steel_Squadron_Rulebook_v1.17.0.pdf` - the Captain's Rulebook, up to date with build v1.17.0.
+- `docs/Cold_Steel_Squadron_Rulebook_v1.17.1.pdf` - the Captain's Rulebook, up to date with build v1.17.1.
   Its source (text and figures) is `tools/rulebook/`; rebuild it with `python3 tools/rulebook/make_rulebook.py`.
 - `server/` - the multiplayer relay server, with a Docker Compose setup for running it at home (see `server/README.md`).
 - `tools/build_single_file.py` - bundles everything above into one self-contained HTML file

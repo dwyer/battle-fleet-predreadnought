@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
-BUILD = 'v1.17.0'
+BUILD = 'v1.17.1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIG = os.path.join(HERE, 'figures') + '/'
@@ -765,7 +765,8 @@ story += steps("<b>Build your fleet</b> and <b>Fitment</b>. The same as Annihila
     "smaller</b>. For example, 2 Destroyers and 2 Battleships face a Heavy Cruiser and a Battleship.",
     "<b>Briefing.</b> It explains the mission, lists the defenders and shows your role (Attacker).",
     "<b>Deployment.</b> You place every ship by hand in the orange band along the south edge, exactly as in Breakthrough (Section 11). The "
-    "defenders' ships start in and just outside the bay, hidden until you press Ready.")
+    "defenders' ships start in and just outside the bay, hidden until you press Ready. Your ships come in <b>already at their absolute "
+    "top speed</b>, as in a Quick Battle; the defenders start from a standstill.")
 story.append(H2('The harbor'))
 story += bullets("The town is solid land: its coastline, cliffs, rocks and piers work like an island. Sail into them and you run aground (Section 8). Ships "
     "may sail into the bay itself.",
@@ -864,7 +865,7 @@ story.append(table([['Item','Value'],
     ['Breakthrough zones','Attacker band 200" deep on the west or east edge; Exit Zone 200" x 100" on the opposite edge; Defender square 200" x 200" halfway between'],
     ['Breakthrough win','Attacker: more than 50% of VIPs extracted. Defender: otherwise (round limit 20), or if every defender is sunk the defender loses'],
     ['King of the Hill zones','1 to 5 zones of 5 to 30 points; circles 100" across; up to two at once; first ones within 175" of the centre; bands 150" deep on two opposite edges'],
-    ['Shore Bombardment','1,400" x 1,000", harbor town round a bay on the north edge, no other islands; defenders = your fleet minus 2 (min 2), 30% one class smaller; 6 batteries (250", 12 dmg, 1 shot, '
+    ['Shore Bombardment','1,400" x 1,000", harbor town round a bay on the north edge, no other islands; defenders = your fleet minus 2 (min 2), 30% one class smaller; your ships start at top speed; 6 batteries (250", 12 dmg, 1 shot, '
      '120\u00b0 arc); 5 buildings worth 3/3/3/2/2; win with more than half the points within 15 rounds'],
     ['King of the Hill scoring','End of each Firing phase, per zone: the side with more presence weight takes its winning margin (Frigate 1, Destroyer 1, Light 2, '
      'Medium 2, Heavy 3, Battleship 3; dead in the water half, rounded down). Ends when every zone is empty'],
