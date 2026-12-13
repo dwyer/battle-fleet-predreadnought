@@ -1,4 +1,4 @@
-# Cold Steel Squadron  (build v1.17.2)
+# Cold Steel Squadron  (build v1.18.0)
 
 (Formerly "Battle Fleet: Pre-Dreadnought"; the repository keeps its old name.)
 
@@ -7,9 +7,10 @@ Build a fleet (Frigates up to Battleships), fit weapons, deploy, and fight with 
 special orders. It runs entirely in the browser: no install, server or internet connection needed (except for Multiplayer).
 
 ## Game types (Main Menu > Skirmish)
-- **Annihilation** - sink the whole enemy fleet (1,200" x 800" board).
+- **Annihilation** - sink the whole enemy fleet (1,200" x 800" board). Drag the heading compass to sail in on any heading;
+  the enemy picks its own, so the fleets may meet head-on, at an angle or side-on.
 - **Quick Battle** - a small, fast Annihilation: up to 3 ships a side on a 500" x 500" board with at most 2 islands, and
-  every ship starts the battle already at its absolute top speed. The fleets always start facing each other (no stern chase).
+  every ship starts the battle already at its absolute top speed. The enemy never comes in on nearly your heading (no stern chase).
 - **Breakthrough** - attackers run VIP ships to an Exit Zone while defenders try to stop them (800" x 800").
 - **King of the Hill** - fight over capture zones (100" circles, up to two on the board at once). Before the battle choose
   how many zones (1-5) and how many points each holds (5-30). Each round, the side that outweighs the other in a zone takes
@@ -26,7 +27,7 @@ A battle between two players over the internet, through a relay server (see `ser
   phase** (2, 3 or 4 minutes), clicks **Host Game** and sends the other player the 4-letter code; they type it in and
   click **Join**.
 - The host picks the ships, and both fleets get the same ones. Each player fits out their own fleet. In Annihilation
-  each then arranges it and chooses a heading (the same heading gives a contested crossing, as in Skirmish, except in Quick Battle). In
+  each then arranges it and chooses a heading on the heading compass (headings within 45° give a contested crossing, except in Quick Battle). In
   Breakthrough the host picks their role (attacker or defender) and the number of VIPs on the fleet screen, the other
   player takes the other role, and the attacker picks the VIPs. In Breakthrough and King of the Hill each player deploys
   by hand, in secret.
@@ -55,7 +56,7 @@ map and the wheel zooms. The game saves nothing between sessions.
 - `style.css` - all styling.
 - `game.js` - all game logic.
 - `assets/` - images and music, referenced from the code as `assets/<name>`.
-- `docs/Cold_Steel_Squadron_Rulebook_v1.17.2.pdf` - the Captain's Rulebook, up to date with build v1.17.2.
+- `docs/Cold_Steel_Squadron_Rulebook_v1.18.0.pdf` - the Captain's Rulebook, up to date with build v1.18.0.
   Its source (text and figures) is `tools/rulebook/`; rebuild it with `python3 tools/rulebook/make_rulebook.py`.
 - `server/` - the multiplayer relay server, with a Docker Compose setup for running it at home (see `server/README.md`).
 - `tools/build_single_file.py` - bundles everything above into one self-contained HTML file

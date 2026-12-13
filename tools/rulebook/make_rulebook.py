@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
-BUILD = 'v1.17.2'
+BUILD = 'v1.18.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIG = os.path.join(HERE, 'figures') + '/'
@@ -287,7 +287,11 @@ story += steps("<b>Build your fleet.</b> The six classes sit side by side in a r
     "fitted by default) and Torpedoes in the tubes. Change any of it by clicking an empty or filled slot and then a weapon, or by dragging "
     "a weapon onto a slot. You can also <b>name each ship</b>. Unfitted mounts won't fire. Reset All to Default restores the standard loadout.",
     "<b>Formation.</b> Drag your ships around a 100\" by 100\" square to decide how they start the battle relative to one another.",
-    "<b>Choose your heading.</b> Pick North, South, East or West. Both fleets start on opposite sides of the board facing each other along that line.")
+    "<b>Choose your heading.</b> Drag the gold handle round the <b>heading compass</b> to any heading (in 5° steps; the arrow keys work too), "
+    "then press Set Sail. The little board in the middle of the compass shows where your fleet will start: on the board edge (or near a corner) "
+    "behind that heading, sailing in on a line through the middle of the board. The enemy admiral picks a heading of their own, anywhere round "
+    "the compass, so the fleets may meet head-on, at an angle or side-on.")
+story.append(img(FIG+'new-heading-compass.jpg', 250, 'The heading compass: a fleet sailing 105° (a little south of east) comes in from the west edge.'))
 story.append(P("If you go Back to the fleet picker and leave the numbers unchanged, your fitment and formation are kept; change the numbers "
     "and the fleet is rebuilt.", small))
 story.append(note('Quick Battle', ["A Quick Battle is set up and fought exactly like Annihilation, with five differences:",
@@ -298,12 +302,12 @@ story.append(note('Quick Battle', ["A Quick Battle is set up and fought exactly 
     "of that (a Frigate at least 45\") and must hold its heading for 45% of it before turning.",
     "\u2022 The fleets start only about 420\" apart and torpedoes reach across the whole sea, so the shooting starts at once. Mind the edges: a "
     "ship that sails off the board is still lost with all hands, and at these speeds it takes several moves to turn a ship round.",
-    "\u2022 There is <b>no contested approach</b> (below): the two fleets always start facing each other, even if both admirals pick the same heading."]))
+    "\u2022 There is <b>no contested approach</b> (below): the enemy never sails in on nearly the same heading as you. A heading within 90° of yours is mirrored, so the fleets always meet head-on, at an angle or side-on."]))
 story.append(note('Ship names', "When the battle starts, every ship you left unnamed is given a name from the game's list of ship names "
     "(Tempest, Warspite, Hotspur and so on), and every enemy ship is named the same way. No name is used twice in a battle, and a name "
     "you typed yourself always wins. With more than 30 ships in a battle the list runs out, and the extra ships keep a plain label such "
     "as \"Frigate 12\"."))
-story.append(note('A contested approach', "The enemy admiral picks a heading at random. If you both pick the same heading, neither fleet faces "
+story.append(note('A contested approach', "The enemy admiral picks a heading at random. If your two headings are <b>within 45°</b> of each other, neither fleet faces "
     "the other: instead it is a <b>stern chase</b>. One fleet, chosen at random, is caught about two-thirds of the way across the board, with "
     "the other bearing down on it from behind."))
 story.append(P("The battle then begins: a <b>Battle Commence</b> banner sweeps across the board, followed by the Movement banner for "
@@ -808,7 +812,7 @@ story += steps("Both players choose <b>Multiplayer</b> on the Main Menu. The <b>
     "The other player types the code under <b>Join a game</b> and presses <b>Join</b>. While they wait, they are told what the host chose.")
 story.append(CondPageBreak(150)); story.append(H2('Setting up an online battle'))
 story += bullets("The <b>host picks the ships</b>, and both fleets get the same ones. Each player then fits out and names their own fleet.",
-    "<b>Annihilation and Quick Battle:</b> each player arranges their Formation and chooses a heading. Choosing the same heading gives a contested crossing, as in Skirmish (not in Quick Battle, where the fleets always meet head-on).",
+    "<b>Annihilation and Quick Battle:</b> each player arranges their Formation and chooses a heading. Headings within 45° of each other give a contested crossing, as in Skirmish (not in Quick Battle).",
     "<b>Breakthrough:</b> the host picks their own role (Attacker or Defender) and the number of VIPs in the Breakthrough Options box on the fleet "
     "screen; the other player takes the other role. The attacker ticks the VIPs in the briefing, and the defender sees them, marked with stars and "
     "listed in the log, when deployment begins.",
