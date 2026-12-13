@@ -735,6 +735,7 @@ function drawHeadingCompass(){
   // the needle's handle on the rim
   const hx = cx+Math.sin(rad)*(R-2), hy = cy-Math.cos(rad)*(R-2);
   c.fillStyle = '#ffd54f'; c.strokeStyle = '#3a2a00'; c.lineWidth = 2; c.beginPath(); c.arc(hx,hy,9,0,Math.PI*2); c.fill(); c.stroke();
+  document.querySelectorAll('#headingModal .headingQuick button[data-deg]').forEach(b=> b.classList.toggle('on', +b.dataset.deg === Math.round(deg)));
   const ro = document.getElementById('headingReadout');
   if(ro) ro.innerHTML = `Heading <b>${String(Math.round(deg)).padStart(3,'0')}°</b> (${compassPointName(deg)}) &middot; your fleet sails in from the <b>${compassEntryEdge(deg)}</b>`;
 }
@@ -769,6 +770,10 @@ function confirmHeading(deg){
   startGame();
 }
 document.getElementById('headingGoBtn').onclick = ()=> confirmHeading(compass.deg);
+// North / East / South / West buttons: set the compass straight to that heading.
+document.querySelectorAll('#headingModal .headingQuick button[data-deg]').forEach(b=>{
+  b.onclick = ()=>{ compass.deg = +b.dataset.deg; drawHeadingCompass(); };
+});
 
 document.getElementById('helpBtn').onclick = ()=> document.getElementById('helpModal').classList.add('show');
 document.getElementById('closeHelp').onclick = ()=> document.getElementById('helpModal').classList.remove('show');

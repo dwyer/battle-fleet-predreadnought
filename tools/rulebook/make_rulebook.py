@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
-BUILD = 'v1.18.0'
+BUILD = 'v1.18.1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIG = os.path.join(HERE, 'figures') + '/'
@@ -288,10 +288,11 @@ story += steps("<b>Build your fleet.</b> The six classes sit side by side in a r
     "a weapon onto a slot. You can also <b>name each ship</b>. Unfitted mounts won't fire. Reset All to Default restores the standard loadout.",
     "<b>Formation.</b> Drag your ships around a 100\" by 100\" square to decide how they start the battle relative to one another.",
     "<b>Choose your heading.</b> Drag the gold handle round the <b>heading compass</b> to any heading (in 5° steps; the arrow keys work too), "
+    "or click the North, East, South or West button to set it straight to that heading, "
     "then press Set Sail. The little board in the middle of the compass shows where your fleet will start: on the board edge (or near a corner) "
     "behind that heading, sailing in on a line through the middle of the board. The enemy admiral picks a heading of their own, anywhere round "
     "the compass, so the fleets may meet head-on, at an angle or side-on.")
-story.append(img(FIG+'new-heading-compass.jpg', 250, 'The heading compass: a fleet sailing 105° (a little south of east) comes in from the west edge.'))
+story.append(img(FIG+'new-heading-compass.jpg', 250, 'The heading compass, set by the West button: the fleet sails 270° and comes in from the east edge.'))
 story.append(P("If you go Back to the fleet picker and leave the numbers unchanged, your fitment and formation are kept; change the numbers "
     "and the fleet is rebuilt.", small))
 story.append(note('Quick Battle', ["A Quick Battle is set up and fought exactly like Annihilation, with five differences:",
