@@ -189,11 +189,17 @@
 <div class="modal" id="headingModal">
   <div class="modalBox" style="text-align:center;">
     <h1>Choose Your Fleet's Heading</h1>
-    <p>Drag the gold handle round the compass to set the heading your fleet sails in on. It enters from the board
+    <p>Drag the gold handle round the compass, or click one of the four buttons, to set the heading your fleet sails in on. It enters from the board
        edge behind that heading. The enemy admiral picks a heading of their own, so the fleets may meet head-on,
        at an angle or side-on.</p>
     <p class="smallDim" id="headingContestNote"></p>
     <canvas id="headingCompass" tabindex="0"></canvas>
+    <div class="headingQuick">
+      <button data-deg="0">North ↑</button>
+      <button data-deg="90">East →</button>
+      <button data-deg="180">South ↓</button>
+      <button data-deg="270">West ←</button>
+    </div>
     <div id="headingReadout"></div>
     <div class="row" style="justify-content:center;"><button id="headingGoBtn" class="primary">Set Sail</button></div>
     <div class="row" style="justify-content:center;margin-top:6px;"><button id="backToFormationBtn">← Back</button></div>
