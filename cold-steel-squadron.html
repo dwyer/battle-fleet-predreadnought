@@ -151,8 +151,9 @@
   #fleetSetupBox{width:min(1280px,96vw);box-sizing:border-box;}
   .shipRowPick{display:flex;align-items:center;gap:10px;justify-content:space-between;
     background:var(--panel2);padding:8px 10px;border-radius:6px;border:1px solid var(--line);}
-  .headingChoice{display:flex;gap:10px;justify-content:center;margin:14px 0;}
-  .headingChoice button{width:70px;height:70px;font-size:16px;font-weight:700;}
+  #headingCompass{width:260px;height:260px;display:block;margin:6px auto;cursor:grab;touch-action:none;border-radius:50%;}
+  #headingCompass:active{cursor:grabbing;}
+  #headingReadout{margin:4px 0 10px;font-size:14px;}
   #titleScreen{position:fixed;inset:0;background-color:var(--bg);
     background-image:linear-gradient(rgba(5,10,18,.6),rgba(5,10,18,.6)),var(--ocean-bg);
     background-size:cover;background-position:center;z-index:40;display:flex;
@@ -503,15 +504,13 @@
 <div class="modal" id="headingModal">
   <div class="modalBox" style="text-align:center;">
     <h1>Choose Your Fleet's Heading</h1>
-    <p>Both fleets start facing each other from opposite sides of the board. If you and the enemy admiral choose
-       the same heading, a contested approach occurs — the loser is caught 2/3 across the board with the winner
-       bearing down from behind.</p>
-    <div class="headingChoice">
-      <button data-h="North">North ↑</button>
-      <button data-h="South">South ↓</button>
-      <button data-h="East">East →</button>
-      <button data-h="West">West ←</button>
-    </div>
+    <p>Drag the gold handle round the compass to set the heading your fleet sails in on. It enters from the board
+       edge behind that heading. The enemy admiral picks a heading of their own, so the fleets may meet head-on,
+       at an angle or side-on.</p>
+    <p class="smallDim" id="headingContestNote"></p>
+    <canvas id="headingCompass" tabindex="0"></canvas>
+    <div id="headingReadout"></div>
+    <div class="row" style="justify-content:center;"><button id="headingGoBtn" class="primary">Set Sail</button></div>
     <div class="row" style="justify-content:center;margin-top:6px;"><button id="backToFormationBtn">← Back</button></div>
   </div>
 </div>
@@ -1375,7 +1374,7 @@ document.getElementById('emptySlotsContinueBtn').onclick = ()=>{
 
 document.getElementById('toHeadingBtn').onclick = ()=>{
   document.getElementById('formationScreen').style.display='none';
-  document.getElementById('headingModal').classList.add('show');
+  openHeadingCompass();
 };
 document.getElementById('resetFormationBtn').onclick = ()=>{
   state.fleets.player.forEach((s,i)=>{
@@ -1404,21 +1403,92 @@ document.getElementById('resetFitBtn').onclick = ()=>{
   renderFitmentScreen();
 };
 
-document.querySelectorAll('#headingModal button[data-h]').forEach(b=>{
-  b.onclick = ()=>{
-    state.headingPlayer = b.dataset.h;
-    const opts=['North','South','East','West'];
-    if(!mp.on) state.headingAI = opts[Math.floor(Math.random()*4)];
-    document.getElementById('headingModal').classList.remove('show');
-    battleMusic.currentTime = 0;
-    // Called directly from this click, so most browsers allow it — but if THIS browser's
-    // autoplay policy still blocks it for some reason, the toggle button (now visible once the
-    // battle starts) lets the player start it with one more direct click of their own.
-    battleMusic.play().catch(()=>{});
-    if(mp.on){ mpSubmitFleet(); return; }   // the battle starts once the opponent's fleet is ready too
-    startGame();
-  };
-});
+/* ---------- Heading compass: drag to choose the heading your fleet sails in on ---------- */
+const compass = { deg:0, dragging:false };
+function compassEntryEdge(deg){
+  // which edge of the board (or corner) the fleet's starting point lies on
+  const p = fleetLinePoint(deg, 0), m = FLEET_EDGE_MARGIN + 1;
+  const ns = p.y >= BOARD_H-m ? 'south' : p.y <= m ? 'north' : '';
+  const ew = p.x <= m ? 'west' : p.x >= BOARD_W-m ? 'east' : '';
+  return ns && ew ? `${ns}-${ew} corner` : `${ns||ew} edge`;
+}
+function compassPointName(deg){
+  return ['North','North-East','East','South-East','South','South-West','West','North-West'][Math.round(normDeg(deg)/45)%8];
+}
+function openHeadingCompass(){
+  if(compass.deg==null || isNaN(compass.deg)) compass.deg = 0;
+  const note = document.getElementById('headingContestNote');
+  if(note) note.textContent = quickBattle()
+    ? 'In a Quick Battle there is no contested approach: the enemy never sails in on the same heading as you.'
+    : `If you and the enemy choose headings within ${CONTESTED_WITHIN_DEG}° of each other, a contested approach occurs: one fleet is caught 2/3 across the board with the other bearing down from behind.`;
+  document.getElementById('headingModal').classList.add('show');
+  drawHeadingCompass();
+}
+function drawHeadingCompass(){
+  const cv = document.getElementById('headingCompass'); if(!cv) return;
+  const dpr = window.devicePixelRatio || 1, S = 260;
+  if(cv.width !== S*dpr){ cv.width = S*dpr; cv.height = S*dpr; }
+  const c = cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,S,S);
+  const cx = S/2, cy = S/2, R = 118, deg = compass.deg, rad = deg*DEG2RAD;
+  // dial
+  c.fillStyle = 'rgba(4,14,24,.85)'; c.beginPath(); c.arc(cx,cy,R,0,Math.PI*2); c.fill();
+  c.strokeStyle = '#c9a54a'; c.lineWidth = 2; c.stroke();
+  for(let a=0;a<360;a+=15){
+    const r1 = a%90===0 ? R-14 : a%45===0 ? R-10 : R-6, ar = a*DEG2RAD;
+    c.strokeStyle = a%45===0 ? '#e8d9a8' : 'rgba(232,217,168,.5)'; c.lineWidth = a%90===0 ? 2 : 1;
+    c.beginPath(); c.moveTo(cx+Math.sin(ar)*r1, cy-Math.cos(ar)*r1); c.lineTo(cx+Math.sin(ar)*R, cy-Math.cos(ar)*R); c.stroke();
+  }
+  c.fillStyle = '#e8d9a8'; c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  [['N',0],['E',90],['S',180],['W',270]].forEach(([t,a])=>{ const ar=a*DEG2RAD; c.fillText(t, cx+Math.sin(ar)*(R-26), cy-Math.cos(ar)*(R-26)); });
+  // the board, to scale, with the fleet's entry point and course across it
+  const bs = 120/Math.max(BOARD_W, BOARD_H), bw = BOARD_W*bs, bh = BOARD_H*bs, bx = cx-bw/2, by = cy-bh/2;
+  c.fillStyle = 'rgba(30,80,120,.55)'; c.fillRect(bx,by,bw,bh);
+  c.strokeStyle = 'rgba(160,200,230,.7)'; c.lineWidth = 1; c.strokeRect(bx,by,bw,bh);
+  const from = fleetLinePoint(deg, 0.0), to = fleetLinePoint(deg, 0.55);
+  const fX = bx+from.x*bs, fY = by+from.y*bs, tX = bx+to.x*bs, tY = by+to.y*bs;
+  c.strokeStyle = '#4fc3f7'; c.lineWidth = 3; c.beginPath(); c.moveTo(fX,fY); c.lineTo(tX,tY); c.stroke();
+  c.fillStyle = '#4fc3f7'; c.beginPath();
+  c.moveTo(tX+Math.sin(rad)*9, tY-Math.cos(rad)*9);
+  c.lineTo(tX+Math.sin(rad+2.5)*7, tY-Math.cos(rad+2.5)*7);
+  c.lineTo(tX+Math.sin(rad-2.5)*7, tY-Math.cos(rad-2.5)*7); c.closePath(); c.fill();
+  c.beginPath(); c.arc(fX,fY,4,0,Math.PI*2); c.fill();
+  // the needle's handle on the rim
+  const hx = cx+Math.sin(rad)*(R-2), hy = cy-Math.cos(rad)*(R-2);
+  c.fillStyle = '#ffd54f'; c.strokeStyle = '#3a2a00'; c.lineWidth = 2; c.beginPath(); c.arc(hx,hy,9,0,Math.PI*2); c.fill(); c.stroke();
+  const ro = document.getElementById('headingReadout');
+  if(ro) ro.innerHTML = `Heading <b>${String(Math.round(deg)).padStart(3,'0')}°</b> (${compassPointName(deg)}) &middot; your fleet sails in from the <b>${compassEntryEdge(deg)}</b>`;
+}
+function compassSetFromPointer(e){
+  const cv = document.getElementById('headingCompass'), r = cv.getBoundingClientRect();
+  const x = e.clientX - (r.left + r.width/2), y = e.clientY - (r.top + r.height/2);
+  if(Math.hypot(x,y) < 4) return;
+  compass.deg = normDeg(Math.round(normDeg(Math.atan2(x, -y)/DEG2RAD)/5)*5);
+  drawHeadingCompass();
+}
+(function wireHeadingCompass(){
+  const cv = document.getElementById('headingCompass'); if(!cv) return;
+  cv.addEventListener('pointerdown', e=>{ compass.dragging = true; try{ cv.setPointerCapture(e.pointerId); }catch(_){} compassSetFromPointer(e); e.preventDefault(); });
+  cv.addEventListener('pointermove', e=>{ if(compass.dragging) compassSetFromPointer(e); });
+  const stop = ()=>{ compass.dragging = false; };
+  cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
+  cv.addEventListener('keydown', e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowDown'){ compass.deg = normDeg(compass.deg-5); drawHeadingCompass(); e.preventDefault(); }
+    if(e.key==='ArrowRight'||e.key==='ArrowUp'){ compass.deg = normDeg(compass.deg+5); drawHeadingCompass(); e.preventDefault(); }
+  });
+})();
+function confirmHeading(deg){
+  state.headingPlayer = normDeg(deg);
+  if(!mp.on) state.headingAI = Math.floor(Math.random()*72)*5;   // the enemy admiral picks any heading, in 5 degree steps
+  document.getElementById('headingModal').classList.remove('show');
+  battleMusic.currentTime = 0;
+  // Called directly from this click, so most browsers allow it — but if THIS browser's
+  // autoplay policy still blocks it for some reason, the toggle button (now visible once the
+  // battle starts) lets the player start it with one more direct click of their own.
+  battleMusic.play().catch(()=>{});
+  if(mp.on){ mpSubmitFleet(); return; }   // the battle starts once the opponent's fleet is ready too
+  startGame();
+}
+document.getElementById('headingGoBtn').onclick = ()=> confirmHeading(compass.deg);
 
 document.getElementById('helpBtn').onclick = ()=> document.getElementById('helpModal').classList.add('show');
 document.getElementById('closeHelp').onclick = ()=> document.getElementById('helpModal').classList.remove('show');
@@ -1515,7 +1585,11 @@ function createFleetShips(counts, side){
   return ships;
 }
 
-function headingToDeg(h){ return {North:0, East:90, South:180, West:270}[h]; }
+function headingToDeg(h){
+  if(typeof h==='number' && isFinite(h)) return normDeg(h);
+  const named = {North:0, East:90, South:180, West:270}[h];
+  return named==null ? 180 : named;
+}
 function opposite(h){ return {North:'South',South:'North',East:'West',West:'East'}[h]; }
 
 /* ============================== ISLANDS (obstacles) ============================== */
@@ -1660,66 +1734,65 @@ function generateIslands(opts){
   return islands;
 }
 
-function placeFleets(){
-  const pDeg = headingToDeg(state.headingPlayer);
-  const margin = 40;
-  function edgePos(deg, frac){
-    // frac 0 = a fleet's own starting edge, 1 = far edge, measured along its direction of travel
-    if(deg===0) return {x:BOARD_W/2, y:BOARD_H-margin-frac*(BOARD_H-2*margin)}; // North: starts south, travels up
-    if(deg===180) return {x:BOARD_W/2, y:margin+frac*(BOARD_H-2*margin)}; // South: starts north, travels down
-    if(deg===90) return {x:margin+frac*(BOARD_W-2*margin), y:BOARD_H/2}; // East: starts west, travels east
-    if(deg===270) return {x:BOARD_W-margin-frac*(BOARD_W-2*margin), y:BOARD_H/2}; // West: starts east, travels west
+// Headings are compass degrees (0 = North, 90 = East), chosen on the heading compass.
+// Where a fleet starts: on the board edge behind it, sailing in along a line through the middle of the board.
+// frac 0 = its own starting edge, 1 = the far edge, measured along its direction of travel.
+const FLEET_EDGE_MARGIN = 40;
+function fleetLinePoint(deg, frac){
+  const r = deg*DEG2RAD, fx = Math.sin(r), fy = -Math.cos(r);
+  const reach = Math.min(Math.abs(fx)>1e-6 ? (BOARD_W/2-FLEET_EDGE_MARGIN)/Math.abs(fx) : Infinity,
+                         Math.abs(fy)>1e-6 ? (BOARD_H/2-FLEET_EDGE_MARGIN)/Math.abs(fy) : Infinity);
+  const t = -reach + frac*2*reach;
+  return {x: BOARD_W/2 + fx*t, y: BOARD_H/2 + fy*t};
+}
+// Same heading (or nearly) gives a contested approach. A Quick Battle never has one: an enemy heading
+// within 90 degrees of yours is mirrored, so the fleets meet head-on, at an angle or side-on, never in a chase.
+const CONTESTED_WITHIN_DEG = 45;
+function settleHeadings(pDeg, aDeg){
+  let d = angDiff(aDeg, pDeg);
+  if(quickBattle()){
+    if(Math.abs(d) < 90) aDeg = normDeg(pDeg + (d>=0 ? 1 : -1)*(180-Math.abs(d)));
+    return {pDeg, aDeg, contested:false};
   }
-  // Same heading on both sides gives a stern chase, except in a Quick Battle, where the fleets always meet head-on.
-  const contested = state.headingPlayer === state.headingAI && !quickBattle();
-  let playerHeading, aiHeading, playerFrac, aiFrac;
+  if(Math.abs(d) < CONTESTED_WITHIN_DEG) return {pDeg, aDeg:pDeg, contested:true};
+  return {pDeg, aDeg, contested:false};
+}
+
+function placeFleets(){
+  const h = settleHeadings(headingToDeg(state.headingPlayer), headingToDeg(state.headingAI));
+  const contested = h.contested;
+  let playerHeading = h.pDeg, aiHeading = h.aDeg, playerFrac, aiFrac;
   if(contested){
     // Both fleets are travelling the SAME direction: a stern chase, not a head-on approach.
     const loserSide = Math.random()<0.5 ? 'player' : 'ai';
     state.contestedLoser = loserSide;
     logContestedCrossing(loserSide);
-    playerHeading = pDeg; aiHeading = pDeg;
     playerFrac = loserSide==='player' ? 0.667 : 0.02;
     aiFrac = loserSide==='ai' ? 0.667 : 0.02;
   } else {
-    // Face-to-face approach along the same axis, opposite directions.
-    playerHeading = pDeg;
-    aiHeading = (pDeg+180)%360;
     playerFrac = 0.06;
     aiFrac = 0.06;
   }
-  const perp = (pDeg+90)*DEG2RAD;
-  const px = Math.sin(perp), py = -Math.cos(perp);
-  const fx = Math.sin(pDeg*DEG2RAD), fy = -Math.cos(pDeg*DEG2RAD); // "forward" vector for the formation
   const spacing = 28;
-
-  state.fleets.player.forEach((s,i)=>{
-    let pos = edgePos(playerHeading, playerFrac);
-    if(s.formationOffset){
-      // Formation phase: place relative to the fleet's anchor point using the player's own
-      // custom right/forward offsets (set in the 100"x100" Formation screen).
-      s.x = pos.x + px*s.formationOffset.right + fx*s.formationOffset.forward;
-      s.y = pos.y + py*s.formationOffset.right + fy*s.formationOffset.forward;
-    } else {
-      const off = (i-(state.fleets.player.length-1)/2)*spacing;
-      s.x = pos.x + px*off; s.y = pos.y + py*off;
-    }
-    s.heading = playerHeading;
-  });
-  // A human opponent's fleet keeps the formation they drew, turned to face their own heading.
-  const aRad = aiHeading*DEG2RAD;
-  const afx = Math.sin(aRad), afy = -Math.cos(aRad), apx = Math.cos(aRad), apy = Math.sin(aRad);
-  state.fleets.ai.forEach((s,i)=>{
-    const off = (i-(state.fleets.ai.length-1)/2)*spacing;
-    let pos = edgePos(aiHeading, aiFrac);
-    if(s.formationOffset){
-      s.x = pos.x + apx*s.formationOffset.right + afx*s.formationOffset.forward;
-      s.y = pos.y + apy*s.formationOffset.right + afy*s.formationOffset.forward;
-    } else {
-      s.x = pos.x + px*off; s.y = pos.y + py*off;
-    }
-    s.heading = aiHeading;
-  });
+  const keepOnBoard = s=>{
+    s.x = Math.max(20, Math.min(BOARD_W-20, s.x));
+    s.y = Math.max(20, Math.min(BOARD_H-20, s.y));
+  };
+  // Each fleet keeps its Formation, turned to face its own heading.
+  const placeSide = (ships, deg, frac)=>{
+    const r = deg*DEG2RAD;
+    const fx = Math.sin(r), fy = -Math.cos(r), px = Math.cos(r), py = Math.sin(r);   // forward, and to starboard
+    const pos = fleetLinePoint(deg, frac);
+    ships.forEach((s,i)=>{
+      const o = s.formationOffset || {right:(i-(ships.length-1)/2)*spacing, forward:0};
+      s.x = pos.x + px*o.right + fx*o.forward;
+      s.y = pos.y + py*o.right + fy*o.forward;
+      keepOnBoard(s);
+      s.heading = deg;
+    });
+  };
+  placeSide(state.fleets.player, playerHeading, playerFrac);
+  placeSide(state.fleets.ai, aiHeading, aiFrac);
   // Turrets start trained dead ahead, whatever the starting heading (they used to default to north).
   [...state.fleets.player, ...state.fleets.ai].forEach(s=>{ s.turretFacing = s.heading; s.turretSyncHeading = s.heading; });
 }
@@ -7524,7 +7597,7 @@ function wireUpPanel(s){
 //    so both copies roll the same numbers and show the same hits, misses and critical damage.
 // The host chooses the battle (any Skirmish type) and how long each phase may last. Each player presses
 // Orders Completed when done; when the clock runs out, whatever orders are given so far are sent as they stand.
-const MP_PROTOCOL = 5;          // bump whenever these messages change, so two different builds refuse to play each other
+const MP_PROTOCOL = 6;          // bump whenever these messages change, so two different builds refuse to play each other
 const MP_DEFAULT_SERVER = 'wss://battle-fleet-relay.dwyer.dev';   // prefilled on the Multiplayer screen (a player can type another)
 const MP_SERVER_KEY = 'bf.mpServer';
 
@@ -7756,7 +7829,7 @@ function mpSubmitFleet(){
 }
 function mpTakeTheirFleet(){
   state.fleets.ai = (mp.theirFleetMsg.ships||[]).map(mpUnpackShip).filter(Boolean);
-  state.headingAI = ['North','South','East','West'].includes(mp.theirFleetMsg.heading) ? mp.theirFleetMsg.heading : 'South';
+  state.headingAI = headingToDeg(mp.theirFleetMsg.heading);
 }
 // The host sets up the battle (sun, islands, starting positions, the dice seed) and sends it all to the guest.
 function mpHostStartBattle(){
