@@ -949,7 +949,8 @@ function placeFleets(){
     if(deg===90) return {x:margin+frac*(BOARD_W-2*margin), y:BOARD_H/2}; // East: starts west, travels east
     if(deg===270) return {x:BOARD_W-margin-frac*(BOARD_W-2*margin), y:BOARD_H/2}; // West: starts east, travels west
   }
-  const contested = state.headingPlayer === state.headingAI;
+  // Same heading on both sides gives a stern chase, except in a Quick Battle, where the fleets always meet head-on.
+  const contested = state.headingPlayer === state.headingAI && !quickBattle();
   let playerHeading, aiHeading, playerFrac, aiFrac;
   if(contested){
     // Both fleets are travelling the SAME direction: a stern chase, not a head-on approach.
