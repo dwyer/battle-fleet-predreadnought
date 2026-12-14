@@ -272,7 +272,7 @@ def heavy_cruiser():
     box('dark_grey', 0, yc + 2.0, 19.5, 3.4, 4.0, 2.8)                     # conning tower
     for z in (1, -8): funnel(yc, z, 12, 2.2, 2.9)
     mast(top, 12, 13, 0.9); mast(yc, -19, 19, 0.7, yards=2)
-    boats(yc, [-4.0, 4.0], [-13, -16.5], 0.9)
+    boats(yc, [-2.2, 2.2], [-13, -16.5], 0.9)            # inboard, clear of the aft secondaries
     return S
 
 def battleship():
