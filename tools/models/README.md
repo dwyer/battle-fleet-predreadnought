@@ -15,6 +15,9 @@ Each is about 2,000-3,200 triangles with plain coloured materials (no textures) 
 red below the waterline, wooden decks, orange-banded funnels. Lengths follow the game's hull lengths (about 4.8 m per
 hull unit). Bow towards +Z, +Y up, units in metres, all at the same scale.
 
+`turret-arcs.pdf` shows each class from above with every turret's arc of fire and a table of the limits. Rebuild it
+with `python3 make_arc_sheet.py` (needs ReportLab) after changing `make_ships.py`.
+
 ## Turrets
 
 Each ship is a small node tree: a root node named for the class, the hull (everything fixed, barbettes included)
