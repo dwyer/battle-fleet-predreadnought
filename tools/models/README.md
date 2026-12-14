@@ -15,5 +15,23 @@ Each is about 2,000-3,200 triangles with plain coloured materials (no textures) 
 red below the waterline, wooden decks, orange-banded funnels. Lengths follow the game's hull lengths (about 4.8 m per
 hull unit). Bow towards +Z, +Y up, units in metres, all at the same scale.
 
+## Turrets
+
+Each ship is a small node tree: a root node named for the class, the hull (everything fixed, barbettes included)
+and, under the hull, one node per turret with a child node for its guns:
+
+- Main turrets are named as navies named them: `A turret` and `B turret` forward (B is the raised, superfiring
+  one), `X turret` and `Y turret` aft. Secondaries are `Port secondary 1`, `Starboard secondary 1` and so on, fore
+  to aft. (In glTF +X is the ship's port side.)
+- A turret node's origin is on its turning axis, on top of its barbette. **To train it to a bearing** (degrees
+  clockwise from the bow, so 90 is starboard), set its rotation to a turn of `-bearing` about its local Y axis.
+  Its default rotation is its rest bearing.
+- The guns node (`A turret guns`, `Port secondary 1 gun`, ...) pivots at the trunnions. **To elevate** the guns by
+  `e` degrees, turn it by `-e` about its local X axis.
+- Each turret node carries glTF extras: `kind` (`main` or `secondary`), `guns` (barrels), `restBearing`, and `arc`
+  `[from, to]` in bearings: the arc it can turn through, in either direction from rest, before its gunhouse or
+  guns would hit the superstructure, a funnel, a mast, a boat or another turret. `to` may run past 360 and `from`
+  below 0. Turrets with nothing in the way have `allRound: true`. The arcs are worked out by the generator.
+
 Rebuild them with `python3 tools/models/make_ships.py` (standard library only). They open in any glTF viewer
 (Blender, Windows 3D Viewer, https://gltf-viewer.donmccurdy.com).

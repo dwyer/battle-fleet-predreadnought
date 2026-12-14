@@ -1,8 +1,12 @@
 """Builds basic low-poly 3D models of every Cold Steel Squadron ship class as glTF binaries (.glb).
 
 Reference models only (the game is 2D). Run:  python3 tools/models/make_ships.py
-Writes tools/models/<class>.glb, e.g. battleship.glb. Units are metres; +Y is up, the bow points to +Z.
-Lengths follow the game's hull lengths (about 4.8 m per hull unit). Needs only the Python standard library.
+Writes tools/models/<class>.glb, e.g. battleship.glb. Units are metres; +Y is up, the bow points to +Z
+(so, as glTF has it, +X is the ship's port side). Lengths follow the game's hull lengths (about 4.8 m per
+hull unit). Needs only the Python standard library.
+
+Every turret is its own node, so it can be trained: see tools/models/README.md for the node names and the
+extras each one carries (kind, rest bearing and the arc it can turn through without hitting anything).
 """
 import json, math, struct, os
 
@@ -16,10 +20,32 @@ MATERIALS = {   # name: (RGBA base colour as sRGB, roughness, metallic); convert
     'funnel_band':([0.85, 0.42, 0.15, 1], 0.7, 0.1),
     'gold':       ([0.85, 0.65, 0.25, 1], 0.4, 0.7),
 }
-tris = {}
+# A ship is built as parts: the hull (part 0, everything fixed) plus one part per turret and one per turret's
+# guns (a child of the turret, for elevation). Geometry is written in ship coordinates; each part is moved
+# into its own frame (origin at its pivot, turned to bearing 0) when the file is written.
+parts = []        # {name, parent, pivot, yaw, tris: {material: [triangles]}, extras}
+stack = []        # the part being built is stack[-1]
+obstacles = []    # (aabb min, aabb max, part index, owner): solid things a turning turret must clear
+obstacle_owner = None
+
+def begin_part(name, pivot, yaw=0.0, parent=None, extras=None):
+    parts.append({'name': name, 'parent': stack[-1] if parent is None else parent, 'pivot': tuple(pivot),
+                  'yaw': yaw, 'tris': {}, 'extras': extras})
+    stack.append(len(parts) - 1)
+def end_part(): stack.pop()
+
+def reset_ship(name):
+    parts.clear(); stack.clear(); obstacles.clear()
+    parts.append({'name': name + ' hull', 'parent': None, 'pivot': (0, 0, 0), 'yaw': 0.0, 'tris': {}, 'extras': None})
+    stack.append(0)
+
+def register(pts, obs=True):
+    if not obs: return
+    lo = tuple(min(p[k] for p in pts) for k in range(3)); hi = tuple(max(p[k] for p in pts) for k in range(3))
+    obstacles.append((lo, hi, stack[-1], obstacle_owner))
 
 # ---------------------------------------------------------------- primitives
-def add_tri(m, a, b, c): tris[m].append((a, b, c))
+def add_tri(m, a, b, c): parts[stack[-1]]['tris'].setdefault(m, []).append((a, b, c))
 def add_quad(m, a, b, c, d): add_tri(m, a, b, c); add_tri(m, a, c, d)
 
 def rot_y(p, ang, about):
@@ -27,17 +53,18 @@ def rot_y(p, ang, about):
     c, s = math.cos(ang), math.sin(ang)
     return (about[0] + c*x + s*z, y, about[2] - s*x + c*z)
 
-def box(m, cx, cy, cz, sx, sy, sz, yaw=0.0):
+def box(m, cx, cy, cz, sx, sy, sz, yaw=0.0, obs=True):
     hx, hy, hz = sx/2, sy/2, sz/2
     v = [(cx+dx*hx, cy+dy*hy, cz+dz*hz) for dx in (-1, 1) for dy in (-1, 1) for dz in (-1, 1)]
     if yaw: v = [rot_y(p, yaw, (cx, cy, cz)) for p in v]
+    register(v, obs)
     i = lambda dx, dy, dz: v[(dx > 0)*4 + (dy > 0)*2 + (dz > 0)]
     for f in [(i(1,-1,-1), i(1,1,-1), i(1,1,1), i(1,-1,1)), (i(-1,-1,1), i(-1,1,1), i(-1,1,-1), i(-1,-1,-1)),
               (i(-1,1,-1), i(-1,1,1), i(1,1,1), i(1,1,-1)), (i(-1,-1,1), i(-1,-1,-1), i(1,-1,-1), i(1,-1,1)),
               (i(-1,-1,1), i(1,-1,1), i(1,1,1), i(-1,1,1)), (i(1,-1,-1), i(-1,-1,-1), i(-1,1,-1), i(1,1,-1))]:
         add_quad(m, *f)
 
-def cylinder(m, base, top, rx, rz, seg=16, rx_top=None, rz_top=None, cap_top=True, cap_bot=True, cap_m=None):
+def cylinder(m, base, top, rx, rz, seg=16, rx_top=None, rz_top=None, cap_top=True, cap_bot=True, cap_m=None, obs=True):
     """A (possibly tapered, elliptical) cylinder from point `base` to point `top`."""
     rx_top = rx if rx_top is None else rx_top
     rz_top = rz if rz_top is None else rz_top
@@ -52,6 +79,7 @@ def cylinder(m, base, top, rx, rz, seg=16, rx_top=None, rz_top=None, cap_top=Tru
     ring = lambda c, a, b: [tuple(c[k] + a*math.cos(t)*u[k] + b*math.sin(t)*w[k] for k in range(3))
                             for t in [2*math.pi*j/seg for j in range(seg)]]
     lo, hi = ring(base, rx, rz), ring(top, rx_top, rz_top)
+    register(lo + hi, obs)
     cm = cap_m or m
     for j in range(seg):
         k = (j+1) % seg
@@ -106,27 +134,46 @@ def hull(S):
     cylinder('dark_grey', (0, D, -L/2+1.0), (0, D+L*0.05, -L/2+1.0), 0.12, 0.12, seg=6)
     return deck_h
 
-def gun_turret(y0, z, facing, k, guns=2, raised=0.0, x=0.0):
-    """Main turret. k scales it (1 = battleship main gun); raised lifts a superfiring turret."""
+def gun_turret(name, y0, z, facing, k, guns=2, raised=0.0, x=0.0):
+    """Main turret. k scales it (1 = battleship main gun); raised lifts a superfiring turret.
+    The barbette stays with the hull; the gunhouse is the turret part and the barrels its guns part."""
+    global obstacle_owner
     yb = y0 + raised
+    yaw = 0.0 if facing > 0 else math.pi
+    obstacle_owner = name
     cylinder('dark_grey', (x, y0, z), (x, yb + 2.2*k, z), 4.6*k, 4.6*k, seg=20)            # barbette
-    box('upper_grey', x, yb + 3.6*k, z - facing*0.6*k, 8.4*k*(0.75 if guns == 1 else 1), 3.0*k, 8.0*k)
-    box('upper_grey', x, yb + 3.4*k, z + facing*3.6*k, 7.6*k*(0.75 if guns == 1 else 1), 2.4*k, 1.2*k)
+    obstacle_owner = None
+    begin_part(name, (x, yb + 2.2*k, z), yaw, parent=0,
+               extras={'kind': 'main', 'guns': guns, 'restBearing': 0 if facing > 0 else 180})
+    w = 8.4*k*(0.75 if guns == 1 else 1)
+    cylinder('dark_grey', (x, yb + 2.0*k, z), (x, yb + 2.3*k, z), 4.0*k, 4.0*k, seg=20)   # turntable ring
+    box('upper_grey', x, yb + 3.6*k, z - facing*0.6*k, w, 3.0*k, 8.0*k)
+    box('upper_grey', x, yb + 3.4*k, z + facing*3.6*k, w*0.9, 2.4*k, 1.2*k)
+    begin_part(name + ' guns', (x, yb + 3.45*k, z + facing*3.8*k), yaw, extras={'kind': 'guns'})
     offs = [0.0] if guns == 1 else [-1.8*k, 1.8*k]
     for dx in offs:
-        cylinder('dark_grey', (x+dx, yb+3.4*k, z+facing*3.8*k), (x+dx, yb+3.5*k, z+facing*16.0*k), 0.55*k, 0.55*k, seg=10, rx_top=0.42*k, rz_top=0.42*k)
+        cylinder('dark_grey', (x+dx, yb+3.4*k, z+facing*3.4*k), (x+dx, yb+3.5*k, z+facing*16.0*k), 0.55*k, 0.55*k, seg=10, rx_top=0.42*k, rz_top=0.42*k)
+    end_part(); end_part()
 
-def secondary(y0, x, z, yaw, k=1.0):
+def secondary(name, y0, x, z, yaw, k=1.0):
+    global obstacle_owner
+    obstacle_owner = name
     cylinder('dark_grey', (x, y0, z), (x, y0+0.8*k, z), 1.8*k, 1.8*k, seg=12)
+    obstacle_owner = None
+    begin_part(name, (x, y0+0.8*k, z), yaw, parent=0,
+               extras={'kind': 'secondary', 'guns': 1, 'restBearing': round((-math.degrees(yaw)) % 360)})
     box('upper_grey', x, y0+1.7*k, z, 3.0*k, 1.8*k, 3.4*k, yaw=yaw)
     dx, dz = math.sin(yaw), math.cos(yaw)
-    cylinder('dark_grey', (x+dx*1.6*k, y0+1.8*k, z+dz*1.6*k), (x+dx*7.5*k, y0+1.85*k, z+dz*7.5*k), 0.3*k, 0.3*k, seg=8)
+    begin_part(name + ' gun', (x+dx*1.3*k, y0+1.8*k, z+dz*1.3*k), yaw, extras={'kind': 'guns'})
+    cylinder('dark_grey', (x+dx*1.2*k, y0+1.8*k, z+dz*1.2*k), (x+dx*7.5*k, y0+1.85*k, z+dz*7.5*k), 0.3*k, 0.3*k, seg=8)
+    end_part(); end_part()
 
 def secondaries(y0, x, zs, k=1.0):
-    for z in zs:
+    """Pairs of secondary turrets, fore to aft; +X is port in glTF, so x > 0 is the port side."""
+    for i, z in enumerate(zs, 1):
         ang = 20 if z > 0.5 else (-20 if z < -0.5 else 0)
-        secondary(y0, x, z, math.radians(90 - ang), k)
-        secondary(y0, -x, z, math.radians(-90 + ang), k)
+        secondary(f'Port secondary {i}', y0, x, z, math.radians(90 - ang), k)
+        secondary(f'Starboard secondary {i}', y0, -x, z, math.radians(-90 + ang), k)
 
 def bridge(y, z, levels, k=1.0):
     for i, (w, d, h) in enumerate(levels):
@@ -139,7 +186,7 @@ def mast(y, z, h, k=1.0, top=True, yards=1):
     for i in range(yards):
         box('dark_grey', 0, y + h*(0.62 + 0.15*i), z, (6.0 - 1.5*i)*k, 0.25, 0.4)
     if top: box('dark_grey', 0, y + h*0.78, z, 2.6*k, 1.6*k, 2.6*k)
-    box('funnel_band', 0.0 + 0.9*k, y + h - 0.7*k, z, 1.4*k, 0.9*k, 0.06)    # pennant
+    box('funnel_band', 0.0 + 0.9*k, y + h - 0.7*k, z, 1.4*k, 0.9*k, 0.06, obs=False)    # pennant
 
 def funnel(y, z, h, rx, rz):
     cylinder('upper_grey', (0, y, z), (0, y+h*0.69, z), rx, rz, seg=18, rx_top=rx*0.97, rz_top=rz*0.97, cap_top=False)
@@ -162,8 +209,8 @@ def boats(y, xs, zs, k=1.0):
 # ---------------------------------------------------------------- the classes
 def frigate():
     S = dict(length=53, beam=8, deck=3.4, draft=4, sheer=1.6); dh = hull(S); y = S['deck']
-    gun_turret(dh(17), 17, 1, 0.45, guns=1)
-    gun_turret(dh(-19), -19, -1, 0.45, guns=1)
+    gun_turret('A turret', dh(17), 17, 1, 0.45, guns=1)
+    gun_turret('Y turret', dh(-19), -19, -1, 0.45, guns=1)
     top = bridge(y, 7, [(5, 5, 2.0), (3.6, 3.4, 1.6)], 1.0)
     funnel(y, -1, 9, 1.4, 1.8)
     mast(y, 4.5, 20, 0.6, yards=2); mast(y, -10, 16, 0.55, yards=2)
@@ -173,13 +220,13 @@ def frigate():
 
 def destroyer():
     S = dict(length=77, beam=9.5, deck=4.0, draft=4.5, sheer=2.0); dh = hull(S); y = S['deck']
-    gun_turret(dh(26), 26, 1, 0.55)
-    gun_turret(dh(-28), -28, -1, 0.55)
+    gun_turret('A turret', dh(26), 26, 1, 0.55)
+    gun_turret('Y turret', dh(-28), -28, -1, 0.55)
     top = bridge(y, 13, [(7, 7, 2.4), (5.6, 5, 2.0), (4, 3.6, 1.8)], 1.0)
     funnel(y, 2, 11, 1.8, 2.3)
     mast(top, 12.5, 14, 0.7, yards=2); mast(y, -14, 18, 0.6, yards=2)
     secondaries(y, 3.6, [6.0, -6.0], 0.55)
-    boats(y, [-3.0, 3.0], [-4], 0.8)
+    boats(y, [-3.0, 3.0], [-1], 0.8)
     for z in (-9, -19): torpedo_tube(y, 0, z, math.radians(90 if z == -9 else -90), n=3)
     return S
 
@@ -187,10 +234,10 @@ def light_cruiser():
     S = dict(length=101, beam=13, deck=5.0, draft=5.5); dh = hull(S); y = S['deck']
     box('upper_grey', 0, y+1.5, -2, 9.5, 3.0, 40)
     yc = y + 3.0
-    gun_turret(dh(34), 34, 1, 0.6)
-    gun_turret(dh(24), 24, 1, 0.6, raised=3.0)
-    gun_turret(dh(-36), -36, -1, 0.6)
-    gun_turret(dh(-26), -26, -1, 0.6, raised=3.0)
+    gun_turret('A turret', dh(34), 34, 1, 0.6)
+    gun_turret('B turret', dh(24), 24, 1, 0.6, raised=3.0)
+    gun_turret('Y turret', dh(-36), -36, -1, 0.6)
+    gun_turret('X turret', dh(-26), -26, -1, 0.6, raised=3.0)
     top = bridge(yc, 14, [(9, 8, 2.6), (7, 6, 2.2), (5, 4.5, 2.0), (3.6, 3.2, 1.8)], 1.0)
     for z in (3, -5): funnel(yc, z, 11, 1.8, 2.4)
     mast(top, 13.5, 13, 0.75); mast(yc, -14, 19, 0.65, yards=2)
@@ -203,8 +250,8 @@ def medium_cruiser():
     S = dict(length=101, beam=15, deck=4.6, draft=6.0, sheer=1.8); dh = hull(S); y = S['deck']
     box('upper_grey', 0, y+1.4, -1, 11, 2.8, 50)
     yc = y + 2.8
-    gun_turret(dh(36), 36, 1, 0.65)
-    gun_turret(dh(-38), -38, -1, 0.65)
+    gun_turret('A turret', dh(36), 36, 1, 0.65)
+    gun_turret('Y turret', dh(-38), -38, -1, 0.65)
     secondaries(yc, 6.0, [17.0, 9.0, -9.0, -17.0], 0.65)
     top = bridge(yc, 19, [(9, 6, 2.2), (7, 4.6, 2.0), (4, 3, 1.8)], 1.0)
     for z in (8, 0, -8): funnel(yc, z, 12, 1.7, 2.3)
@@ -216,10 +263,10 @@ def heavy_cruiser():
     S = dict(length=106, beam=18, deck=5.5, draft=7.0, sheer=2.2); dh = hull(S); y = S['deck']
     box('upper_grey', 0, y+1.8, -3, 13, 3.6, 44)
     yc = y + 3.6
-    gun_turret(dh(37), 37, 1, 0.8)
-    gun_turret(dh(26), 26, 1, 0.8, raised=3.4)
-    gun_turret(dh(-38), -38, -1, 0.8)
-    secondaries(yc, 6.4, [10.0, -14.0], 0.8)
+    gun_turret('A turret', dh(37), 37, 1, 0.8)
+    gun_turret('B turret', dh(26), 26, 1, 0.8, raised=3.4)
+    gun_turret('Y turret', dh(-38), -38, -1, 0.8)
+    secondaries(yc, 6.4, [5.0, -14.0], 0.8)
     top = bridge(yc, 13, [(11, 10, 3.0), (9, 8, 2.6), (7, 6, 2.4), (5, 4, 2.2)], 1.0)
     box('dark_grey', 0, yc + 2.0, 19.5, 3.4, 4.0, 2.8)                     # conning tower
     for z in (1, -8): funnel(yc, z, 12, 2.2, 2.9)
@@ -230,23 +277,64 @@ def heavy_cruiser():
 def battleship():
     S = dict(length=120, beam=22, deck=6.0, draft=8.0, sheer=2.5); dh = hull(S); y = S['deck']
     box('upper_grey', 0, y+2.0, -2, 15.0, 4.0, 52)
-    box('deck_wood', 0, y+4.05, -2, 14.6, 0.1, 51.6)
+    box('deck_wood', 0, y+4.05, -2, 14.6, 0.1, 51.6, obs=False)
     yc = y + 4.0
-    gun_turret(dh(36), 36, 1, 1.0)
-    gun_turret(dh(-38), -38, -1, 1.0)
-    secondaries(yc, 7.4, [14.0, 0.0, -14.0], 1.0)
+    gun_turret('A turret', dh(36), 36, 1, 1.0)
+    gun_turret('Y turret', dh(-38), -38, -1, 1.0)
+    secondaries(yc, 7.4, [9.0, -2.0, -13.0], 1.0)
     top = bridge(yc, 18, [(12, 12, 3.0), (10, 9, 2.6), (8, 7, 2.4), (6, 5, 2.2)], 1.0)
     box('dark_grey', 0, yc + 2.0, 24.5, 3.6, 4.0, 3.0)                     # conning tower
     for z in (4, -6): funnel(yc, z, 14.6, 2.2, 3.0)
     mast(top, 17, 14, 1.0)
     box('upper_grey', 0, yc + 1.5, -20, 9, 3.0, 8); box('dark_grey', 0, yc + 3.1, -20, 10, 0.2, 9)
     mast(yc + 3.0, -21, 17, 0.85, top=False)
-    boats(yc, [-4.5, 4.5], [-11, -14.5], 1.0)
+    boats(yc, [-3.2, 3.2], [-8.5, -12.0], 1.0)
     return S
 
 CLASSES = [('frigate', 'Frigate', frigate), ('destroyer', 'Destroyer', destroyer),
            ('light-cruiser', 'Light Cruiser', light_cruiser), ('medium-cruiser', 'Medium Cruiser', medium_cruiser),
            ('heavy-cruiser', 'Heavy Cruiser', heavy_cruiser), ('battleship', 'Battleship', battleship)]
+
+# ---------------------------------------------------------------- turret arcs
+ARC_STEP = 2   # degrees
+
+def clear_arcs():
+    """Turn each turret both ways from its rest bearing, in ARC_STEP steps, until its gunhouse or guns would hit
+    the superstructure, a funnel, a mast or another turret. Stores the arc it can turn through in its extras."""
+    for i, P in enumerate(parts):
+        if not P['extras'] or P['extras'].get('kind') not in ('main', 'secondary'): continue
+        mine = {i} | {j for j, Q in enumerate(parts) if Q['parent'] == i}
+        pts = set()
+        for j in mine:
+            for T in P['tris'].values() if j == i else parts[j]['tris'].values():
+                for a, b, c in T:
+                    for u, v in ((a, b), (b, c), (c, a)):
+                        n = max(1, int(math.dist(u, v) / 0.8))
+                        for t in range(n + 1):
+                            pts.add(tuple(round(u[k] + (v[k]-u[k])*t/n, 2) for k in range(3)))
+        px, py, pz = P['pivot']
+        reach = max(math.hypot(q[0]-px, q[2]-pz) for q in pts) + 0.5
+        ylo, yhi = min(q[1] for q in pts), max(q[1] for q in pts)
+        obs = [(lo, hi) for lo, hi, part, owner in obstacles
+               if part not in mine and owner != P['name'] and hi[1] > ylo and lo[1] < yhi
+               and lo[0] < px+reach and hi[0] > px-reach and lo[2] < pz+reach and hi[2] > pz-reach]
+        shrink = 0.05
+        def clear(deg):
+            for q in pts:
+                r = rot_y(q, math.radians(deg), (px, 0, pz))
+                for lo, hi in obs:
+                    if all(lo[k]+shrink < r[k] < hi[k]-shrink for k in range(3)): return False
+            return True
+        rest = P['extras']['restBearing']
+        lim = {}
+        for sgn in (1, -1):                 # +yaw turns the turret to port, i.e. bearing goes down
+            d = 0
+            while d + ARC_STEP <= 180 and clear(sgn*(d + ARC_STEP)): d += ARC_STEP
+            lim[sgn] = d
+        if lim[1] + lim[-1] >= 360 - ARC_STEP:
+            P['extras']['arc'] = [rest - 180, rest + 180]; P['extras']['allRound'] = True
+        else:
+            P['extras']['arc'] = [rest - lim[1], rest + lim[-1]]   # bearings, clockwise from the bow; may run past 0/360
 
 # ---------------------------------------------------------------- write .glb
 def normal(a, b, c):
@@ -255,28 +343,51 @@ def normal(a, b, c):
     l = math.sqrt(sum(x*x for x in n))
     return [x/l for x in n] if l > 1e-9 else None
 
+def quat_y(ang): return [0.0, round(math.sin(ang/2), 6), 0.0, round(math.cos(ang/2), 6)]
+
 def write_glb(path, name):
-    buf = bytearray(); views = []; accessors = []; prims = []; mats = []
+    buf = bytearray(); views = []; accessors = []; meshes = []; nodes = []; mats = []; mat_index = {}
     for name_m, (col, rough, metal) in MATERIALS.items():
-        T = [(t, n) for t in tris[name_m] for n in [normal(*t)] if n]
-        if not T: continue
         lin = [round(c ** 2.2, 4) for c in col[:3]] + [col[3]]          # glTF colours are linear
+        mat_index[name_m] = len(mats)
         mats.append({'name': name_m, 'doubleSided': True,
                      'pbrMetallicRoughness': {'baseColorFactor': lin, 'roughnessFactor': rough, 'metallicFactor': metal}})
-        pos = [p for t, n in T for p in t]; nor = [n for t, n in T for _ in t]
-        for data, attr in ((pos, 'POSITION'), (nor, 'NORMAL')):
-            off = len(buf)
-            for p in data: buf += struct.pack('<3f', *p)
-            views.append({'buffer': 0, 'byteOffset': off, 'byteLength': len(buf)-off, 'target': 34962})
-            acc = {'bufferView': len(views)-1, 'componentType': 5126, 'count': len(data), 'type': 'VEC3'}
-            if attr == 'POSITION':
-                acc['min'] = [min(p[k] for p in data) for k in range(3)]
-                acc['max'] = [max(p[k] for p in data) for k in range(3)]
-            accessors.append(acc)
-        prims.append({'attributes': {'POSITION': len(accessors)-2, 'NORMAL': len(accessors)-1}, 'material': len(mats)-1})
+    def to_local(P, q):
+        # into the part's frame: origin at its pivot, turned back to bearing 0
+        return rot_y((q[0]-P['pivot'][0], q[1]-P['pivot'][1], q[2]-P['pivot'][2]), -P['yaw'], (0, 0, 0))
+    for P in parts:
+        prims = []
+        for name_m, T in P['tris'].items():
+            T = [(t, n) for t in T for n in [normal(*t)] if n]
+            if not T: continue
+            pos = [to_local(P, p) for t, n in T for p in t]
+            nor = [list(rot_y(n, -P['yaw'], (0, 0, 0))) for t, n in T for _ in t]
+            for data, attr in ((pos, 'POSITION'), (nor, 'NORMAL')):
+                off = len(buf)
+                for q in data: buf += struct.pack('<3f', *q)
+                views.append({'buffer': 0, 'byteOffset': off, 'byteLength': len(buf)-off, 'target': 34962})
+                acc = {'bufferView': len(views)-1, 'componentType': 5126, 'count': len(data), 'type': 'VEC3'}
+                if attr == 'POSITION':
+                    acc['min'] = [min(q[k] for q in data) for k in range(3)]
+                    acc['max'] = [max(q[k] for q in data) for k in range(3)]
+                accessors.append(acc)
+            prims.append({'attributes': {'POSITION': len(accessors)-2, 'NORMAL': len(accessors)-1}, 'material': mat_index[name_m]})
+        node = {'name': P['name']}
+        if prims:
+            meshes.append({'name': P['name'], 'primitives': prims}); node['mesh'] = len(meshes) - 1
+        if P['parent'] is not None:
+            Q = parts[P['parent']]
+            node['translation'] = [round(v, 5) for v in to_local(Q, P['pivot'])]
+            if abs(P['yaw'] - Q['yaw']) > 1e-9: node['rotation'] = quat_y(P['yaw'] - Q['yaw'])
+        if P['extras']: node['extras'] = P['extras']
+        nodes.append(node)
+    for i, P in enumerate(parts):
+        kids = [j for j, Q in enumerate(parts) if Q['parent'] == i]
+        if kids: nodes[i]['children'] = kids
+    nodes.append({'name': name, 'children': [0]})          # the ship's root
     gltf = {'asset': {'version': '2.0', 'generator': 'Cold Steel Squadron make_ships.py'},
-            'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0, 'name': name}],
-            'meshes': [{'name': name, 'primitives': prims}], 'materials': mats,
+            'scene': 0, 'scenes': [{'nodes': [len(nodes)-1]}], 'nodes': nodes,
+            'meshes': meshes, 'materials': mats,
             'buffers': [{'byteLength': len(buf)}], 'bufferViews': views, 'accessors': accessors}
     js = json.dumps(gltf, separators=(',', ':')).encode()
     js += b' ' * ((4 - len(js) % 4) % 4); buf += b'\0' * ((4 - len(buf) % 4) % 4)
@@ -285,11 +396,20 @@ def write_glb(path, name):
         f.write(struct.pack('<II', len(js), 0x4E4F534A)); f.write(js)
         f.write(struct.pack('<II', len(buf), 0x004E4942)); f.write(buf)
 
+def fmt_arc(e):
+    if e.get('allRound'): return 'all round'
+    a, b = e['arc']
+    return f"{a % 360:.0f}-{b % 360:.0f}"
+
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__))
     for slug, name, build in CLASSES:
-        tris.clear(); tris.update({m: [] for m in MATERIALS})
+        reset_ship(name)
         S = build()
+        clear_arcs()
         out = os.path.join(here, slug + '.glb')
         write_glb(out, name)
-        print(f"{name:15s} {S['length']:4.0f} m x {S['beam']:4.1f} m  {sum(len(v) for v in tris.values()):5d} triangles  {os.path.getsize(out)//1024} KB")
+        ntri = sum(len(T) for P in parts for T in P['tris'].values())
+        turrets = [P for P in parts if P['extras'] and P['extras'].get('kind') in ('main', 'secondary')]
+        print(f"{name:15s} {S['length']:4.0f} m x {S['beam']:4.1f} m  {ntri:5d} triangles  {os.path.getsize(out)//1024} KB  {len(turrets)} turrets")
+        for P in turrets: print(f"    {P['name']:24s} rest {P['extras']['restBearing']:3d}  arc {fmt_arc(P['extras'])}")
