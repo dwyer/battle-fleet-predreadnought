@@ -29,9 +29,12 @@ and, under the hull, one node per turret with a child node for its guns:
 - The guns node (`A turret guns`, `Port secondary 1 gun`, ...) pivots at the trunnions. **To elevate** the guns by
   `e` degrees, turn it by `-e` about its local X axis.
 - Each turret node carries glTF extras: `kind` (`main` or `secondary`), `guns` (barrels), `restBearing`, and `arc`
-  `[from, to]` in bearings: the arc it can turn through, in either direction from rest, before its gunhouse or
-  guns would hit the superstructure, a funnel, a mast, a boat or another turret. `to` may run past 360 and `from`
-  below 0. Turrets with nothing in the way have `allRound: true`. The arcs are worked out by the generator.
+  `[from, to]` in bearings (`to` may run past 360 and `from` below 0), plus `limits` saying what ends the arc on
+  each side. The generator works the arcs out with the guns level. Turning each way from rest, a turret stops
+  **5 degrees short of where its gunhouse or guns would physically hit** part of the ship, if they would; otherwise
+  **5 degrees short of where its line of fire would point at** part of its own ship (superstructure, funnels,
+  masts, boats, other turrets; flagstaffs don't count, as they were struck before action). Other turrets count as
+  the whole circle their gunhouse sweeps. A turret with nothing in the way either side gets `allRound: true`.
 
 Rebuild them with `python3 tools/models/make_ships.py` (standard library only). They open in any glTF viewer
 (Blender, Windows 3D Viewer, https://gltf-viewer.donmccurdy.com).

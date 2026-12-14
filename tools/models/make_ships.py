@@ -130,8 +130,9 @@ def hull(S):
     # bow crest (the gold scroll on the art) and jack and ensign staffs
     zb = L/2 - 1.0
     box('gold', 0, deck_h(zb) - 0.8, zb, 0.6 + B*0.03, 1.0, 1.4)
-    cylinder('dark_grey', (0, deck_h(zb-1.5), zb-1.5), (0, deck_h(zb-1.5)+L*0.04, zb-1.5), 0.12, 0.12, seg=6)
-    cylinder('dark_grey', (0, D, -L/2+1.0), (0, D+L*0.05, -L/2+1.0), 0.12, 0.12, seg=6)
+    # (flagstaffs are struck before action, so turrets may fire over them: not obstacles)
+    cylinder('dark_grey', (0, deck_h(zb-1.5), zb-1.5), (0, deck_h(zb-1.5)+L*0.04, zb-1.5), 0.12, 0.12, seg=6, obs=False)
+    cylinder('dark_grey', (0, D, -L/2+1.0), (0, D+L*0.05, -L/2+1.0), 0.12, 0.12, seg=6, obs=False)
     return deck_h
 
 def gun_turret(name, y0, z, facing, k, guns=2, raised=0.0, x=0.0):
@@ -296,45 +297,90 @@ CLASSES = [('frigate', 'Frigate', frigate), ('destroyer', 'Destroyer', destroyer
            ('heavy-cruiser', 'Heavy Cruiser', heavy_cruiser), ('battleship', 'Battleship', battleship)]
 
 # ---------------------------------------------------------------- turret arcs
-ARC_STEP = 2   # degrees
+# Arcs are worked out with the guns level. Turning each way from rest, a turret stops:
+#   - 5 degrees short of where its gunhouse or guns would physically hit part of the ship, if they would; or else
+#   - 5 degrees short of where its line of fire (along each barrel) would point at part of its own ship.
+# Other turrets count as the whole circle their gunhouse sweeps (they turn too); their guns are ignored.
+ARC_STEP = 1       # degrees
+ARC_MARGIN = 5     # degrees
+
+def _turret_parts():
+    return [i for i, P in enumerate(parts) if P['extras'] and P['extras'].get('kind') in ('main', 'secondary')]
+
+def _edge_points(tri_lists):
+    pts = set()
+    for T in tri_lists:
+        for a, b, c in T:
+            for u, v in ((a, b), (b, c), (c, a)):
+                n = max(1, int(math.dist(u, v) / 0.8))
+                for t in range(n + 1):
+                    pts.add(tuple(round(u[k] + (v[k]-u[k])*t/n, 2) for k in range(3)))
+    return pts
+
+def _ray_hits(o, d, lo, hi):
+    """Level ray from o along horizontal direction d (dx, dz): does it pass through the box?"""
+    if not (lo[1] < o[1] < hi[1]): return False
+    t0, t1 = 0.0, 1e9
+    for k, dk in ((0, d[0]), (2, d[1])):
+        if abs(dk) < 1e-12:
+            if not (lo[k] < o[k] < hi[k]): return False
+        else:
+            ta, tb = (lo[k]-o[k])/dk, (hi[k]-o[k])/dk
+            t0, t1 = max(t0, min(ta, tb)), min(t1, max(ta, tb))
+    return t0 < t1
 
 def clear_arcs():
-    """Turn each turret both ways from its rest bearing, in ARC_STEP steps, until its gunhouse or guns would hit
-    the superstructure, a funnel, a mast or another turret. Stores the arc it can turn through in its extras."""
-    for i, P in enumerate(parts):
-        if not P['extras'] or P['extras'].get('kind') not in ('main', 'secondary'): continue
-        mine = {i} | {j for j, Q in enumerate(parts) if Q['parent'] == i}
-        pts = set()
-        for j in mine:
-            for T in P['tris'].values() if j == i else parts[j]['tris'].values():
-                for a, b, c in T:
-                    for u, v in ((a, b), (b, c), (c, a)):
-                        n = max(1, int(math.dist(u, v) / 0.8))
-                        for t in range(n + 1):
-                            pts.add(tuple(round(u[k] + (v[k]-u[k])*t/n, 2) for k in range(3)))
-        px, py, pz = P['pivot']
-        reach = max(math.hypot(q[0]-px, q[2]-pz) for q in pts) + 0.5
-        ylo, yhi = min(q[1] for q in pts), max(q[1] for q in pts)
-        obs = [(lo, hi) for lo, hi, part, owner in obstacles
-               if part not in mine and owner != P['name'] and hi[1] > ylo and lo[1] < yhi
-               and lo[0] < px+reach and hi[0] > px-reach and lo[2] < pz+reach and hi[2] > pz-reach]
-        shrink = 0.05
-        def clear(deg):
+    tps = _turret_parts()
+    kids = {i: [j for j, Q in enumerate(parts) if Q['parent'] == i] for i in tps}
+    # solid things: fixed hull obstacles, plus each turret's gunhouse swept round its axis
+    solid = [(lo, hi, part, owner) for lo, hi, part, owner in obstacles
+             if part == 0 or not (parts[part]['extras'] or {}).get('kind') in ('main', 'secondary', 'guns')]
+    for i in tps:
+        P = parts[i]; px, py, pz = P['pivot']
+        house = [q for T in P['tris'].values() for t in T for q in t]
+        r = max(math.hypot(q[0]-px, q[2]-pz) for q in house)
+        solid.append(((px-r, min(q[1] for q in house), pz-r), (px+r, max(q[1] for q in house), pz+r), i, P['name']))
+    for i in tps:
+        P = parts[i]; px, py, pz = P['pivot']; mine = {i, *kids[i]}
+        pts = _edge_points([T for j in mine for T in parts[j]['tris'].values()])
+        obs = [(lo, hi) for lo, hi, part, owner in solid if part not in mine and owner != P['name']]
+        # barrels: start and direction of each line of fire at rest, from the guns part's barrel cylinders
+        g = parts[kids[i][0]]
+        yaw0 = P['yaw']; fwd = (math.sin(yaw0), math.cos(yaw0)); side = (math.cos(yaw0), -math.sin(yaw0))
+        gpts = [q for T in g['tris'].values() for t in T for q in t]
+        offs = sorted({round((q[0]-g['pivot'][0])*side[0] + (q[2]-g['pivot'][2])*side[1], 1) for q in gpts})
+        lanes = [0.0] if P['extras']['guns'] == 1 else [offs[0] + (offs[-1]-offs[0])*f for f in (0.25, 0.75)]
+        muzzle_y = g['pivot'][1]
+        def hits(deg):
             for q in pts:
-                r = rot_y(q, math.radians(deg), (px, 0, pz))
+                rq = rot_y(q, math.radians(deg), (px, 0, pz))
                 for lo, hi in obs:
-                    if all(lo[k]+shrink < r[k] < hi[k]-shrink for k in range(3)): return False
-            return True
-        rest = P['extras']['restBearing']
-        lim = {}
+                    if all(lo[k]+0.05 < rq[k] < hi[k]-0.05 for k in range(3)): return True
+            return False
+        def points_at(deg):
+            yaw = yaw0 + math.radians(deg)
+            d = (math.sin(yaw), math.cos(yaw)); sd = (math.cos(yaw), -math.sin(yaw))
+            gx, gz = rot_y(g['pivot'], math.radians(deg), (px, 0, pz))[0::2]
+            for lane in lanes:
+                o = (gx + sd[0]*lane, muzzle_y, gz + sd[1]*lane)
+                if any(_ray_hits(o, d, lo, hi) for lo, hi in obs): return True
+            return False
+        lim, why = {}, {}
         for sgn in (1, -1):                 # +yaw turns the turret to port, i.e. bearing goes down
-            d = 0
-            while d + ARC_STEP <= 180 and clear(sgn*(d + ARC_STEP)): d += ARC_STEP
-            lim[sgn] = d
-        if lim[1] + lim[-1] >= 360 - ARC_STEP:
+            hit = aim = None
+            for dd in range(ARC_STEP, 181, ARC_STEP):
+                if aim is None and points_at(sgn*dd): aim = dd
+                if hits(sgn*dd): hit = dd; break
+            if hit is not None: lim[sgn], why[sgn] = max(0, hit - ARC_MARGIN), 'would hit the ship'
+            elif aim is not None: lim[sgn], why[sgn] = max(0, aim - ARC_MARGIN), 'would aim at the ship'
+            else: lim[sgn], why[sgn] = 180, None
+        rest = P['extras']['restBearing']
+        P['extras'].pop('allRound', None)
+        if lim[1] == 180 and lim[-1] == 180:
             P['extras']['arc'] = [rest - 180, rest + 180]; P['extras']['allRound'] = True
         else:
             P['extras']['arc'] = [rest - lim[1], rest + lim[-1]]   # bearings, clockwise from the bow; may run past 0/360
+        P['extras']['limits'] = {'toPort': why[1], 'toStarboard': why[-1]}
 
 # ---------------------------------------------------------------- write .glb
 def normal(a, b, c):
