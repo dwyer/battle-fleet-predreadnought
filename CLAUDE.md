@@ -5,6 +5,8 @@
 A single-player, browser-based naval wargame in plain HTML/CSS/JavaScript. No frameworks, no npm, no build step for
 development: `index.html` loads `style.css` and `game.js`, which load images and music from `assets/`.
 
+The 3D version (and the 3D ship models) lives in its own project, `alexnakashima/CSS-3D`; keep 3D work there.
+
 ## Who you're working with
 
 The game's designer is not a programmer and works only through this chat. With them:
